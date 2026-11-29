@@ -771,6 +771,8 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
         hfiles.add(r[0])
         if r[4] or r[5]:                 # doctor's line or percent of charges
             continue
+        if len(r) > 9 and (r[9] or 0) & 62:   # Nov 28, 2026: marked in the hospital build (percent-of-charges dollars, per-day,
+            continue                          # formula estimate, modifier, stay under $100): labeled in the Price Finder, left out of this page's figures
         # Oct 30, 2026 (Betsy, Oct 29): out-of-network amounts (type 5) are kept but never counted as an insurer's
         # in-network rate; they get their own short list on the page
         into = hoon if r[2] == 5 else hrate

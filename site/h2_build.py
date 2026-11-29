@@ -139,9 +139,16 @@ def one_file(path):
       coalesce(try_cast(r.source_row AS BIGINT),0) rw, r.* EXCLUDE (code)
       FROM raw r JOIN srcmap m ON left(r.sha256,16)=m.sha16 JOIN okc ON okc.code=upper(trim(r.code))"""
     # Nov 4, 2026 (code review A1/A5, Betsy OK'd): a line with a modifier (26 = doctor part only, TC = equipment part only,
-    # ...) is part of a price, not the price, so it no longer shows as the hospital's cash price or insurer rate. Per-day
-    # rates, formula estimates, DRG weights typed as dollars and percent-method rows no longer show as dollar prices
-    # (the same rules as site/match_pilot.py). The rows stay in storage; only the page files leave them out.
+    # ...) is part of a price, not the price, so it does not show as the hospital's cash price.
+    # Nov 28, 2026 (Betsy: "treated the same as capitation"): insurer lines the Nov 4 rule removed outright now STAY, with a
+    # marker, so the pages can label them, rank them last and keep them out of figures. Before this, a hospital that prices
+    # a service as a percent of charges lost every insurer line for it (DFW colonoscopy: 893 comparable lines in the
+    # October build, 32 in November; Texas Health Arlington Memorial 53 to 0). The marker rides in the row's last field,
+    # which used to be 0/1 for "flat": 1 flat (same $ on 5+ codes), 2 dollar amount the hospital says is a percent of
+    # charges, 4 per-day rate, 8 the hospital's estimate from a formula ("other" + algorithm), 16 line has a modifier
+    # (part of the service), 32 hospital-stay (DRG) amount under $100 (a weight or placeholder typed as dollars).
+    # Anything other than 0 means "not a plain price for this service"; readers that test the field as true/false
+    # (cash comparisons, hospital profiles) therefore leave all of these out, as they already do for flat amounts.
     cols = {x[0] for x in c.execute("DESCRIBE raw").fetchall()}
     col = lambda n_: f"r.{n_}" if n_ in cols else "''"
     MODI = f"(CASE WHEN lower(trim(coalesce({col('modifiers')},''))) IN ('', 'n/a', 'na', 'none', 'null', '-', '0') THEN '' ELSE trim({col('modifiers')}) END)"   # placeholders aren't modifiers
@@ -151,24 +158,29 @@ def one_file(path):
       SELECT s, code, fee, st, rw, {NUM('discounted_cash')} cash, {NUM('gross_charge')} gross, left(trim(coalesce(description,'')),90) dsc FROM ({base}) r
       WHERE {MODI} = '')
       WHERE cash>0 GROUP BY s, code, fee, st, cash, gross""")
-    c.execute(f"""CREATE TABLE rates AS SELECT s, code, ins, prod, plabel, fee, pct, val, min(rw) rw, st FROM (
+    c.execute(f"""CREATE TABLE rates AS SELECT s, code, ins, prod, plabel, fee, pct, val, min(rw) rw, st, nk FROM (
       SELECT b.s, b.code, cl.ins, cl.prod, cl.plabel, b.fee, b.st, b.rw,
-        CASE WHEN dol>0 THEN 0 ELSE 1 END pct, round(CASE WHEN dol>0 THEN dol ELSE pc END, 2) val
+        CASE WHEN dol>0 THEN 0 ELSE 1 END pct, round(CASE WHEN dol>0 THEN dol ELSE pc END, 2) val,
+        (CASE WHEN dol>0 AND meth LIKE '%percent%' THEN 2 ELSE 0 END)
+        + (CASE WHEN dol>0 AND meth LIKE '%per diem%' THEN 4 ELSE 0 END)
+        + (CASE WHEN dol>0 AND meth = 'other' AND alg <> '' THEN 8 ELSE 0 END)
+        + (CASE WHEN modi <> '' THEN 16 ELSE 0 END)
+        + (CASE WHEN dol>0 AND isdrg AND dol < 100 THEN 32 ELSE 0 END) nk
       FROM (SELECT s, code, fee, st, rw, payer_name, plan_name, {NUM('negotiated_dollar')} dol, {NUM('negotiated_percentage')} pc,
-                   {METH} meth, {ALG} alg, regexp_full_match(code, '[0-9]{{1,3}}') isdrg FROM ({base}) r
-            WHERE trim(coalesce(payer_name,''))<>'' AND {MODI} = '') b
+                   {METH} meth, {ALG} alg, {MODI} modi, regexp_full_match(code, '[0-9]{{1,3}}') isdrg FROM ({base}) r
+            WHERE trim(coalesce(payer_name,''))<>'') b
       JOIN cls cl ON cl.payer=coalesce(b.payer_name,'') AND cl.plan=coalesce(b.plan_name,'')
-      WHERE (dol>0 AND NOT (meth LIKE '%per diem%' OR meth LIKE '%percent%' OR (meth = 'other' AND alg <> '') OR (isdrg AND dol < 100)))
-         OR (coalesce(dol,0)<=0 AND pc>0))
-      GROUP BY s, code, ins, prod, plabel, fee, st, pct, val""")
-    # flat case rate: identical dollar amount, same file + insurer + plan + fee type, on 5+ codes
-    c.execute("""CREATE TABLE flat AS SELECT s, ins, plabel, fee, val FROM rates WHERE pct=0
+      WHERE dol>0 OR (coalesce(dol,0)<=0 AND pc>0))
+      GROUP BY s, code, ins, prod, plabel, fee, st, pct, val, nk""")
+    # flat case rate: identical dollar amount, same file + insurer + plan + fee type, on 5+ codes (plain lines only, as before)
+    c.execute("""CREATE TABLE flat AS SELECT s, ins, plabel, fee, val FROM rates WHERE pct=0 AND nk=0
       GROUP BY s, ins, plabel, fee, val HAVING count(DISTINCT code)>=5""")
-    # lines ranked within hospital file + code (lowest first) so a file listing thousands of lines for one code is capped
+    # lines ranked within hospital file + code (plain lines first, lowest first) so a file listing thousands of lines for one code is capped
     c.execute(f"""COPY (SELECT r.code, r.s, r.ins, r.prod, r.plabel, r.fee, r.pct, r.val, r.rw, r.st,
-      CASE WHEN f.s IS NULL THEN 0 ELSE 1 END fl, row_number() OVER (PARTITION BY r.code ORDER BY r.pct, r.val, r.rw) k,
+      r.nk + CASE WHEN f.s IS NULL THEN 0 ELSE 1 END fl,
+      row_number() OVER (PARTITION BY r.code ORDER BY (r.nk > 0), r.pct, r.val, r.rw) k,   -- marked lines last, so the cap never pushes out a plain price
       count(*) OVER (PARTITION BY r.code) n FROM rates r
-      LEFT JOIN flat f ON f.s=r.s AND f.ins=r.ins AND f.plabel=r.plabel AND f.fee=r.fee AND f.val=r.val AND r.pct=0)
+      LEFT JOIN flat f ON f.s=r.s AND f.ins=r.ins AND f.plabel=r.plabel AND f.fee=r.fee AND f.val=r.val AND r.pct=0 AND r.nk=0)
       TO '{out}/part/r_{tag}.parquet' (FORMAT parquet)""")
     c.execute(f"""COPY (SELECT *, row_number() OVER (PARTITION BY code ORDER BY cash, rw) k, count(*) OVER (PARTITION BY code) n FROM cash)
       TO '{out}/part/c_{tag}.parquet' (FORMAT parquet)""")

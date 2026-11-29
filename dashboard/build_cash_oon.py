@@ -143,7 +143,7 @@ def build_market(key, m):
         # in-network dollar rates by (file, fee type): [(value, setting, insurer)]
         inn = defaultdict(list)
         for r in f.get("r", []):
-            if r[5] or r[9] or r[2] not in IN_NET or is_oon(r): continue   # percent-only, flat, MA/Medicaid, out of network
+            if r[5] or r[9] or r[2] not in IN_NET or is_oon(r): continue   # percent-only, flat or any other marker (Nov 28: percent-of-charges dollars, per-day, formula, modifier, stay under $100), MA/Medicaid, out of network
             inn[(r[0], r[4])].append((r[6], r[8], ins_of(r)))
         for r in f.get("r", []):   # out-of-network lines: listed on their own, never compared or counted as in-network
             if not is_oon(r): continue

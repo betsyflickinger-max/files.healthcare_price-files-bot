@@ -39,6 +39,22 @@ CALC_OWN_TO = ("    if (cls === 0 && f[2] === 'P') continue;\n    if (cls === 0 
                "    list.push({f, r: mine[0],")
 CALC_FLAT = ("'<span class=\"flag\">flat case rate</span>'", "'<span class=\"flag\">same price for many procedures</span>'")
 
+# Nov 28, 2026 (Betsy: hospital lines the Nov 4 rule removed stay, labeled, "treated the same as capitation"): the
+# hospital rows' last field is now a set of markers (site/h2_build.py), not just 0/1 for "flat". The page labels each
+# marker, and a marked line never leads: plain prices sort first in the patient view and the board.
+HFLAT_RE = re.compile(r"""const hflat = r => r\[9\] \? '( <span class="flag flat"[^']*</span>)' : '';""")
+HFLAT_TO = ("""const HN = [[2, 'calculated from a percent of charges', 'The hospital says this insurer pays a percent of the bill. This dollar amount is the hospital\\'s own math from its list charge, not a set price.'], """
+            """[4, 'per-day rate, not a total', 'The hospital lists this as a rate per day, so it is not the price of the whole service.'], """
+            """[8, 'hospital estimate from a formula', 'The hospital says the payment follows a formula and gives this amount as its estimate.'], """
+            """[16, 'part of the service only', 'This line has a billing modifier, such as the equipment part of a scan or the doctor\\'s reading of it.'], """
+            """[32, 'under $100 for a hospital stay', 'Too low to be a price for a hospital stay. Most likely a payment weight or placeholder typed into the dollar column.']];\n"""
+            """const hlast = r => (r[9] & 62) ? 1 : 0;\n"""
+            """const hflat = r => { const f = r[9] | 0; return (f & 1 ? '\\1' : '') + HN.filter(x => f & x[0]).map(x => ' <span class="flag low" title="' + x[2] + '">' + x[1] + '</span>').join(''); };""")
+HSORT = [("d: x.filter(r => !r[5]).sort((a, b) => a[6] - b[6]), pc: x.filter(r => r[5])}))\n        .sort((a, b) => (a.d.length ? a.d[0][6] : 1e12) - (b.d.length ? b.d[0][6] : 1e12));",
+          "d: x.filter(r => !r[5]).sort((a, b) => hlast(a) - hlast(b) || a[6] - b[6]), pc: x.filter(r => r[5])}))\n        .sort((a, b) => (a.d.length ? hlast(a.d[0]) : 2) - (b.d.length ? hlast(b.d[0]) : 2) || (a.d.length ? a.d[0][6] : 1e12) - (b.d.length ? b.d[0][6] : 1e12));"),
+         ("f.r.sort((a, b) => a[1] - b[1] || a[4] - b[4] || a[5] - b[5] || a[6] - b[6])",
+          "f.r.sort((a, b) => a[1] - b[1] || a[4] - b[4] || hlast(a) - hlast(b) || a[5] - b[5] || a[6] - b[6])")]
+
 
 def is_pf(s):
     return 'id="vPatient"' in s and 'function renderBoard()' in s
@@ -53,6 +69,9 @@ def patch(s):
     if JS not in s:
         i = s.rfind('</body>')
         s = s[:i] + JS + s[i:] if i >= 0 else s + JS
+    s = HFLAT_RE.sub(HFLAT_TO, s, count=1)
+    for a_, b_ in HSORT:
+        if 'const hlast' in s and b_ not in s: s = s.replace(a_, b_, 1)
     s = s.replace('<span class="flag flat">flat case rate</span>', '<span class="flag flat" title="The same amount is listed for five or more different procedures at this place, so it is not specific to this one">same price for many procedures</span>')
     # a shared link's &net= survives the first render, which rewrites the address to ?code= (second first-visitor test)
     s = s.replace('window.__uxQ=new URLSearchParams(location.search).get("q")}',
