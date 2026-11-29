@@ -11,7 +11,7 @@ import io
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
@@ -179,6 +179,49 @@ def connecticare(arg):
                 how="from ConnectiCare's current file list", http="200", error="", found=True)
 
 
+_DATED = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_NEWER = {}
+
+
+def _answers(url):
+    """True when the link gives real bytes: a ranged GET, because a HEAD still says 200 for a file the insurer has
+    moved to archive storage (UnitedHealthcare, Nov 2026: GET answers 409 BlobArchived)."""
+    if url not in _NEWER:
+        try:
+            r = check._req("GET", url, headers={"Range": "bytes=0-0"})
+            r.close()
+            _NEWER[url] = r.status_code < 400 and "text/html" not in r.headers.get("Content-Type", "").lower()
+        except Exception:
+            _NEWER[url] = False
+    return _NEWER[url]
+
+
+def newer_dated(url, today):
+    """Nov 29, 2026 (Betsy): a network that gets its link from an insurer catalog had no way to find next month's file
+    when the catalog itself was behind (UnitedHealthcare's November catalog was never built, so five DFW networks kept
+    checking October links until UnitedHealthcare archived them). If the link carries a first-of-month date, try the
+    same link with each later month up to this one, newest first, and return (link, date) for the first that answers.
+    Not before the 3rd, so the catalog build on the 2nd goes first; nothing is guessed for names dated mid-month."""
+    m = _DATED.search(url or "")
+    if not m or today.day < 3:
+        return None
+    try:
+        have = date.fromisoformat(m.group(0))
+    except ValueError:
+        return None
+    if have.day != 1:
+        return None
+    y, mo, tried = today.year, today.month, 0
+    while (y, mo) > (have.year, have.month) and tried < 3:
+        d = date(y, mo, 1)
+        u = url.replace(m.group(0), d.isoformat())
+        if _answers(u):
+            return u, d
+        tried += 1
+        y, mo = (y, mo - 1) if mo > 1 else (y - 1, 12)
+    return None
+
+
 def find(row, today, since):
     """Returns dict(url, how, http, error). since = date of the file we already have."""
     finder = row.get("finder", "")
@@ -197,6 +240,10 @@ def find(row, today, since):
             import catalog
             ins, net, part = row["finder_arg"].split("|")
             c = catalog.current_link(ins, net, part)
+            n = newer_dated(c["url"] if c else row.get("current_url", ""), today)
+            if n:   # a newer month's file is up under the same name: the catalog is behind
+                return dict(url=n[0], how=f"new file dated {n[1].isoformat()}, found by its dated name (the {ins} catalog is behind)",
+                            http="", error="", found=True)
             if not c:
                 return dict(url=row["current_url"], how="not in the newest catalog", http="", error="not in catalog", found=False)
             return dict(url=c["url"], how=f"from the {c['month']} {ins} catalog", http=str(c.get("http") or ""), error="", found=True)
