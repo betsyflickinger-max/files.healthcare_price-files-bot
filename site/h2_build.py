@@ -194,6 +194,12 @@ with Pool(NP, maxtasksperchild=4) as P:
 c0 = duckdb.connect()
 c0.execute(f"CREATE VIEW rates AS SELECT * FROM read_parquet('{out}/part/r_*.parquet')")
 ins_l = [x[0] for x in c0.execute("SELECT ins FROM rates GROUP BY ins ORDER BY count(*) DESC").fetchall()]
+# Nov 28, 2026: INS_KEEP = an existing hosp_index.json. Its insurer list keeps its order and numbers and new names are added
+# after it, so per-code files written by this run still read correctly against a page built with that index
+# (site/dfw_hosp_only.py: DFW's hospital-only rebuild into the folder the live page already reads).
+if os.environ.get('INS_KEEP'):
+    _old = json.load(open(os.environ['INS_KEEP'])).get('ins') or []
+    ins_l = _old + [x for x in ins_l if x not in set(_old)]
 ins_i = {v: k for k, v in enumerate(ins_l)}
 cover = {str(ins_i[a]): n for a, n in c0.execute("SELECT ins, count(DISTINCT s) FROM rates GROUP BY ins").fetchall()}
 print('payer lines', c0.execute("SELECT count(*) FROM rates").fetchone()[0], '| cash lines',

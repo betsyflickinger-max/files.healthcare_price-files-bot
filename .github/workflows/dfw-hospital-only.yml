@@ -1,0 +1,39 @@
+name: DFW hospital prices only (step 1, build and compare)
+
+# Nov 28, 2026 (Betsy: write the one-off hospital-only job). DFW's hospital table is otherwise rebuilt only inside the
+# monthly refresh on a rented machine. This rebuilds it on a free GitHub machine from the same inputs the live build used,
+# into a scratch folder (work/dfw-hosp-only/<time>/), and compares it with the live build. It writes nothing the site
+# reads and deploys nothing. Code: site/dfw_hosp_only.py.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dfw-hospital-only
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      NP: "4"
+      MEM: "11GB"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3==1.35.36 duckdb==1.1.3 ijson zstandard
+      - run: sudo mkdir -p /d && sudo chown "$USER" /d
+      - shell: bash -eo pipefail {0}
+        run: python site/dfw_hosp_only.py build | tee -a "$GITHUB_STEP_SUMMARY"
