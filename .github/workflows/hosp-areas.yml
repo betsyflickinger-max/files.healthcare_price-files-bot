@@ -15,6 +15,9 @@ on:
       scope:
         description: "blank = Texas areas; s7 = the seven state pages (parses hospital files early while state builds run)"
         default: ""
+      h2_free:
+        description: "1 = rent no machines for the per-area build step (the areas are built on free machines by hosp-redo.yml)"
+        default: ""
 
 concurrency:
   group: site-build-v2   # Oct 18: old name stuck; every queued run sat pending and got replaced
@@ -43,6 +46,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BUILD: ${{ inputs.build }}
       HOSP_SCOPE: ${{ inputs.scope }}
+      H2_FREE: ${{ inputs.h2_free }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,4 +58,5 @@ jobs:
       - run: pip install boto3==1.35.36 duckdb==1.1.3 requests==2.32.3 rapidfuzz==3.10.0
       - run: |
           [ -z "$BUILD" ] && unset BUILD
+          set -o pipefail   # Nov 29, 2026: a crash showed as a green run for nine days because tee hid it
           python site/hosp_area.py run | tee -a "$GITHUB_STEP_SUMMARY"
