@@ -15,6 +15,9 @@ on:
       scope:
         description: "blank = Texas areas; s7 = the seven state pages (parses hospital files early while state builds run)"
         default: ""
+      replan:
+        description: "1 = first remake the hospital list (Texas areas) so files saved since the plan are added; areas that did not change are left alone"
+        default: ""
       h2_free:
         description: "1 = rent no machines for the per-area build step (the areas are built on free machines by hosp-redo.yml)"
         default: ""
@@ -59,4 +62,5 @@ jobs:
       - run: |
           [ -z "$BUILD" ] && unset BUILD
           set -o pipefail   # Nov 29, 2026: a crash showed as a green run for nine days because tee hid it
+          if [ "${{ inputs.replan }}" = "1" ]; then python site/hosp_area.py replan | tee -a "$GITHUB_STEP_SUMMARY"; fi
           python site/hosp_area.py run | tee -a "$GITHUB_STEP_SUMMARY"
