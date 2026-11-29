@@ -8,6 +8,8 @@ name: Insurer file catalog
 on:
   schedule:
     - cron: "17 9 2 * *"   # the 2nd of each month (insurers post new files around the 1st)
+    - cron: "23 11 * * *"  # Nov 29, 2026 (Betsy: always the most recent data): every day, 5:23am Central, ask each insurer
+                           # what month it lists now and rebuild its catalog only if that is newer than ours
     - cron: "17 9 5 * *"   # Nov 29, 2026: again on the 5th, for an insurer whose listing was not ready on the 2nd
   workflow_dispatch:
     inputs:
@@ -48,7 +50,10 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt
       - run: python -c "import ijson; print('ijson backend:', ijson.backend)"
-      - if: ${{ (inputs.cmd || 'build') == 'build' }}
+      - id: need
+        if: ${{ github.event.schedule == '23 11 * * *' }}
+        run: python insurers/catalog.py behind --insurer "${{ matrix.insurer }}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ (inputs.cmd || 'build') == 'build' && (github.event.schedule != '23 11 * * *' || steps.need.outputs.build == '1') }}
         run: python insurers/catalog.py build --insurer "${{ matrix.insurer }}"
       - if: ${{ inputs.cmd == 'allowed' }}
         run: python insurers/catalog.py allowed --insurer "${{ inputs.insurer }}"

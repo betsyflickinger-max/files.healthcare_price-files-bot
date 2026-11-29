@@ -259,6 +259,10 @@ def find(row, today, since):
         return dict(url=t, how="same link every month" if h["ok"] else f"link broken ({h['error']})",
                     http=h["http"], error=h["error"], found=h["ok"])
     cands = {}
+    # Nov 29, 2026 (Betsy: always the most recent file): insurers post next month's file days before the 1st, so the
+    # 1st of next month is tried first. One extra request per dated-link network per check.
+    ahead = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
+    cands[fill(t, ahead)] = ahead
     for d in candidate_dates(since, today):  # newest first; {ym}-only templates repeat, keep the newest day
         cands.setdefault(fill(t, d), d)
     with ThreadPoolExecutor(8) as ex:
