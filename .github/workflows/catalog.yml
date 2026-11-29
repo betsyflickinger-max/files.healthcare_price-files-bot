@@ -8,6 +8,7 @@ name: Insurer file catalog
 on:
   schedule:
     - cron: "17 9 2 * *"   # the 2nd of each month (insurers post new files around the 1st)
+    - cron: "17 9 5 * *"   # Nov 29, 2026: again on the 5th, for an insurer whose listing was not ready on the 2nd
   workflow_dispatch:
     inputs:
       insurer:
@@ -22,6 +23,14 @@ on:
 
 jobs:
   catalog:
+    # Nov 29, 2026 (Betsy OK'd): the monthly schedule builds all five insurers, each on its own free machine. Before, it
+    # built only Anthem; UnitedHealthcare's November catalog was never made (the one hand-started build on Nov 2 crashed
+    # because its listing was empty that day), so five DFW networks stayed on October links that were later archived.
+    # A manual run still builds only the insurer typed in.
+    strategy:
+      fail-fast: false
+      matrix:
+        insurer: ${{ fromJSON(github.event_name == 'schedule' && '["anthem","cigna","uhc","aetna","hcsc"]' || format('["{0}"]', inputs.insurer || 'anthem')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -40,7 +49,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -c "import ijson; print('ijson backend:', ijson.backend)"
       - if: ${{ (inputs.cmd || 'build') == 'build' }}
-        run: python insurers/catalog.py build --insurer "${{ inputs.insurer || 'anthem' }}"
+        run: python insurers/catalog.py build --insurer "${{ matrix.insurer }}"
       - if: ${{ inputs.cmd == 'allowed' }}
         run: python insurers/catalog.py allowed --insurer "${{ inputs.insurer }}"
       - if: ${{ inputs.cmd == 'report' || inputs.cmd == 'rows' }}
