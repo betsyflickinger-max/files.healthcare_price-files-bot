@@ -112,9 +112,19 @@ def h2(areas):
 
 # ---------------------------------------------------------------- GitHub runner
 def plan_areas(O):
-    import requests
-    zips = {r['Facility ID']: r['ZIP Code'].strip()[:5]
-            for r in csv.DictReader(io.StringIO(requests.get(HGI, timeout=300).content.decode('utf-8-sig')))}
+    # Nov 29, 2026: Medicare took the July 22 file's link down (404), so every Texas plan since Nov 20 stopped here with
+    # KeyError 'Facility ID' and hosp-tx-2026-11 was never built. The saved copy of the same release
+    # (reference/geo/hgi.csv, kept by geo_build.py) is read first; the link is only a fallback, and a reply that is not the
+    # hospital list stops the plan with a plain message.
+    raw = b''
+    try: raw = O.s3.get_object(Bucket=O.B, Key='reference/geo/hgi.csv')['Body'].read()
+    except Exception: pass
+    if b'Facility ID' not in raw[:2000]:
+        import requests
+        raw = requests.get(HGI, timeout=300).content
+    if b'Facility ID' not in raw[:2000]:
+        sys.exit("STOP: Medicare's hospital list is not in storage (reference/geo/hgi.csv) and its link no longer returns the file; nothing planned")
+    zips = {r['Facility ID']: r['ZIP Code'].strip()[:5] for r in csv.DictReader(io.StringIO(raw.decode('utf-8-sig')))}
     metro = {r['zip5']: r['slug'] for r in csv.DictReader(open(f'{HERE}/../reference/geo/tx_zip_metro.csv'))}
     def area(z):
         for lo, hi, a in BIG:
@@ -244,6 +254,8 @@ def run():
         busy = 0
         for i, g in enumerate(groups):
             role = f'h2-{i}'
+            if os.environ.get('H2_FREE') == '1':   # Nov 29, 2026: the areas are built on free GitHub machines (hosp-redo.yml); rent nothing here
+                busy += not all(a in done for a in g); continue
             finished = all(a in done for a in g) or (st['launches'].get(role) and not O.alive(role))
             O.ensure(st, role, O.SIZE_H2, f"/root/v/bin/python /root/h/hosp_area.py h2 {' '.join(g)} >> /root/run.log 2>&1",
                      dict(SP=SP, NP='8', MEM='11GB'), finished)
