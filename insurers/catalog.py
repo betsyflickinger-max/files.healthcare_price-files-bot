@@ -161,10 +161,12 @@ def find_index(ins, month=None):
         return url, size, r.headers.get("Last-Modified", "")
     today = date.today()
     y, m = (int(month[:4]), int(month[5:7])) if month else (today.year, today.month)
-    for back in range(3):
+    for back in range(0 if month else -1, 3):   # Nov 29, 2026: also next month's index (insurers post it days early)
         mm, yy = m - back, y
         while mm < 1:
             mm += 12; yy -= 1
+        while mm > 12:
+            mm -= 12; yy += 1
         url = cfg["index"].format(date=f"{yy:04d}-{mm:02d}-01")
         try:
             h = requests.head(url, headers={"User-Agent": UA}, timeout=60)
@@ -173,6 +175,50 @@ def find_index(ins, month=None):
         except requests.RequestException:
             pass
     raise SystemExit(f"STOP: no {cfg['name']} index answered for the last 3 months")
+
+
+def _newest_common(months, least=5):
+    """Newest YYYY-MM that at least `least` listed files carry (one stray name must not count as a new month)."""
+    c = Counter(m for m in months if re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", m or ""))
+    return max((m for m, n in c.items() if n >= least), default="")
+
+
+def listed_month(ins):
+    """Nov 29, 2026 (Betsy: "the goal is to always have the most recent data"). The newest month this insurer lists
+    right now, as YYYY-MM ('' if it can't be told), from one cheap read of its listing. Used by `behind`."""
+    cfg = INSURERS[ins]
+    get = lambda u: requests.get(u, headers={"User-Agent": UA}, timeout=600)   # noqa: E731
+    if cfg.get("blobs"):
+        return _newest_common(b["name"][:7] for b in get(cfg["blobs"]).json()["blobs"] if b["name"].endswith("_index.json"))
+    if cfg.get("filelist"):
+        return _newest_common(x["url"].rsplit("/", 1)[-1][:7] for x in get(cfg["filelist"]).json() if x.get("url"))
+    if cfg.get("metas"):
+        return _newest_common((f.get("lastUpdatedOn") or "")[:7] for u in cfg["metas"] for f in get(u).json().get("files") or []
+                              if f.get("fileSchema") == "IN_NETWORK_RATES")
+    if cfg.get("latest"):
+        fs = [f for m in get(cfg["latest"]).json()["mrfs"] if m.get("kind") == "TOC" for f in m["files"]]
+        return _newest_common(((f.get("last_updated_on") or f.get("file_name") or "")[:7] for f in fs), least=1)
+    try:
+        return re.search(r"(\d{4}-\d{2})-\d{2}", find_index(ins)[0]).group(1)
+    except (SystemExit, AttributeError):
+        return ""
+
+
+def behind_cmd(a):
+    """Daily (catalog.yml): is the insurer listing a newer month than our catalog? Writes build=1 for the workflow."""
+    last = Store(a.out).get(f"bot/catalog/{a.insurer}/latest.json", {}) or {}
+    have = max(last.get("month") or "", last.get("listed") or "")
+    try:
+        now = listed_month(a.insurer)
+    except Exception as e:
+        now = ""
+        print(f"could not read {INSURERS[a.insurer]['name']}'s listing: {type(e).__name__}: {str(e)[:150]}")
+    need = bool(now) and now > have
+    print(f"{INSURERS[a.insurer]['name']}: lists {now or 'no dated files'}; our catalog is {have or 'not built'} -> "
+          + ("newer month posted, rebuilding the catalog" if need else "nothing newer, no rebuild"))
+    if os.environ.get("GITHUB_OUTPUT"):
+        open(os.environ["GITHUB_OUTPUT"], "a").write(f"build={'1' if need else ''}\n")
+    return need
 
 
 class Counted(io.RawIOBase):
@@ -683,7 +729,11 @@ def build(a):
         ww = csv.DictWriter(wb, fieldnames=list(watch[0])); ww.writeheader(); ww.writerows(watch)
     st.put(base + "watch.csv", wb.getvalue(), "text/csv")
     if not a.max_mb:
-        st.put(f"bot/catalog/{a.insurer}/latest.json", dict(month=month, built=cat["built"], networks=len(rows)))
+        try:   # the month the listing itself shows, so the daily `behind` check never rebuilds the same month twice
+            listed = listed_month(a.insurer)
+        except Exception:
+            listed = ""
+        st.put(f"bot/catalog/{a.insurer}/latest.json", dict(month=month, listed=listed, built=cat["built"], networks=len(rows)))
         save_allowed(a.insurer, st)
     by_state = Counter(r["state"] or "?" for r in rows)
     summary = [f"## {cat['name']} catalog, {month}", "",
@@ -799,7 +849,7 @@ def current_link(insurer, network, part, store=None):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "rows", "report", "allowed"])
+    ap.add_argument("cmd", choices=["build", "rows", "report", "allowed", "behind"])
     ap.add_argument("--insurer", default="anthem", choices=sorted(INSURERS))
     ap.add_argument("--month", default=None)
     ap.add_argument("--max-mb", type=float, default=0, help="test: stop after this many MB of the index")
@@ -813,4 +863,4 @@ if __name__ == "__main__":
     METAS = INSURERS[a.insurer].get("metas") or []
     FILELIST = bool(INSURERS[a.insurer].get("filelist"))
     PEEK_TOP = int(INSURERS[a.insurer].get("peek_top") or 0)
-    {"build": build, "rows": rows_cmd, "report": report_cmd, "allowed": allowed_cmd}[a.cmd](a)
+    {"build": build, "rows": rows_cmd, "report": report_cmd, "allowed": allowed_cmd, "behind": behind_cmd}[a.cmd](a)
