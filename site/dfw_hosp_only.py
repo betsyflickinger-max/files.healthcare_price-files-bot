@@ -11,11 +11,21 @@ DFW needed its hospital table redone without waiting for December. Runs on a fre
                                          files in the same order, the live insurer list kept in order, lines per marker for a
                                          few procedures. Writes nothing the site reads. Deploys nothing.
 
-Step 2 (put the checked files where the page reads them and republish the page) is not written yet, on purpose: it has to
-start from the live page, not page_before.html, so patches made to the live page since the monthly build are kept.
-Nothing here deletes anything.
+  python site/dfw_hosp_only.py check SCRATCH     Step 2, dry run (Nov 29, 2026; Betsy: "step 2 go"). Starts from the LIVE DFW
+                                         page (site/deploy/current.tgz), not page_before.html, so patches made to the page
+                                         since the monthly build are kept. Changes two things in the page's hospital part: the
+                                         insurer name list (the live names in the same order, new names added at the end) and
+                                         the per-code line counts. Then runs the usual checks (check_build.py and the audit
+                                         gate against the scratch files). Saves the new page next to the scratch files.
+                                         Changes nothing the site reads. Deploys nothing.
+  python site/dfw_hosp_only.py publish SCRATCH   Step 2, live. The same, then: saves a copy of the live per-code files and
+                                         index (SCRATCH/before/), deploys the page, and only after the deploy copies the
+                                         checked files into site/every/<build>/h/ and saves the new index. Page first, files
+                                         second: the new page reads the old files correctly (extra names unused); the old
+                                         page would not know the added names.
+Nothing here deletes anything. To undo: copy SCRATCH/before/ back and redeploy the saved page (SCRATCH/before/page.html).
 """
-import base64, gzip, json, os, subprocess, sys, time
+import base64, gzip, json, os, shutil, subprocess, sys, tarfile, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
@@ -105,6 +115,96 @@ def build():
     if not ok: sys.exit(1)
 
 
+def keys(prefix):
+    return [o['Key'] for pg in s3.get_paginator('list_objects_v2').paginate(Bucket=B, Prefix=prefix) for o in pg.get('Contents', [])]
+
+def copy_all(src, dst):
+    """server-side copy of every file under src to dst (same bucket); returns how many. Overwrites same names, deletes nothing."""
+    ks = keys(src)
+    def one(k): s3.copy_object(Bucket=B, Key=dst + k[len(src):], CopySource={'Bucket': B, 'Key': k})
+    with ThreadPoolExecutor(32) as P: list(P.map(one, ks))
+    return len(ks)
+
+
+def step2(scratch, live):
+    import page_slim, deploy_lock, pages_spill
+    scratch = scratch.rstrip('/') + '/'
+    bid = get('site/every/CURRENT').decode().strip()
+    sp, tout = f'site/builds/{bid}/', f'site/every/{bid}/'
+    summ = json.loads(get(scratch + 'summary.json'))
+    if summ.get('build') != bid or not (summ.get('same_src') and summ.get('ins_kept')):
+        sys.exit(f'STOP: {scratch} was built for {summ.get("build")} (live is {bid}) or did not pass step 1; nothing changed')
+    new = json.loads(get(scratch + 'hosp_index.json'))
+    old_idx = json.loads(get(sp + 'hosp_index.json'))
+    W = os.environ.get('PUB', '/tmp/dfw2'); shutil.rmtree(W, ignore_errors=True); os.makedirs(W)
+    d = f'{W}/deploy'
+    if live: deploy_lock.acquire(s3, B, 'DFW hospital prices only')   # one site deploy at a time
+    s3.download_file(B, 'site/deploy/current.tgz', f'{W}/site.tgz')
+    with tarfile.open(f'{W}/site.tgz') as t: t.extractall(d)
+    page = f'{d}/site/price-finder/index.html'
+    if not os.path.isfile(page) or not os.path.isdir(f'{d}/functions'): sys.exit('STOP: current.tgz does not look like the site; nothing changed')
+    shutil.copy(page, f'{W}/old.html')
+    html = open(page, encoding='utf-8').read()
+    for a in ('price-finder', 'abilene/price-finder'):   # what the live site reads hospital lines from, for the record
+        fn = f'{d}/functions/{a}/pf/h/[code].js'
+        js = open(fn, encoding='utf-8').read() if os.path.isfile(fn) else ''
+        print(f'live route {a}/pf/h:', ' | '.join(l.strip() for l in js.splitlines() if 'PREFIX' in l or 'CURRENT' in l or 'env.PF.get' in l)[:400] or 'none')
+        pg = f'{d}/site/{a}/index.html'
+        if os.path.isfile(pg):
+            t_ = open(pg, encoding='utf-8').read()
+            print(f'  page {a}: label code present: {"const HN" in t_}; sorts labeled lines last: {"const hlast" in t_}')
+    pre, D, post = page_slim.split(html)
+    H = D['hosp']
+    if [x[5] for x in H['src']] != [x[5] for x in new['src']]: sys.exit('STOP: the live page lists different hospital files than the scratch build; nothing changed')
+    if H['ins'] == new['ins']: print('the live page already has the new insurer list')
+    elif new['ins'][:len(H['ins'])] != H['ins']: sys.exit('STOP: the live page\'s insurer names are not the start of the new list; nothing changed')
+    if H.get('cover') not in (old_idx.get('cover'), new.get('cover')): sys.exit('STOP: the live page\'s line counts differ from the live index; nothing changed')
+    other = sorted(k for k in set(H) | set(new) if k not in ('ins', 'cover') and H.get(k) != new.get(k))
+    print(f"insurer names {len(H['ins'])} -> {len(new['ins'])}; other hospital parts that differ between live page and new index (left as the page has them): {other or 'none'}")
+    H['ins'], H['cover'] = new['ins'], new['cover']
+    open(f'{W}/new.html', 'w', encoding='utf-8').write(page_slim.join(pre, D, post))
+    chk = subprocess.run([sys.executable, f'{HERE}/check_build.py', f'{W}/old.html', f'{W}/new.html'], capture_output=True, text=True)
+    print(chk.stdout)
+    if chk.returncode: sys.exit('STOP: check_build failed; nothing changed')
+    import audit_gate
+    gok, gmsg, gsnap = audit_gate.check(f'{W}/new.html', 'dfw', '/price-finder/', {'t': tout + 't/', 'h': scratch + 'h/'}, s3, B)
+    print(gmsg[-6000:])
+    s3.upload_file(f'{W}/new.html', B, scratch + 'page_new.html')
+    if not gok: sys.exit('STOP: the audit gate found Critical problems; nothing changed')
+    n_live, n_new = len(keys(tout + 'h/')), len(keys(scratch + 'h/'))
+    only_live = sorted(set(k.rsplit('/', 1)[1] for k in keys(tout + 'h/')) - set(k.rsplit('/', 1)[1] for k in keys(scratch + 'h/')))
+    print(f'per-code files: live folder {n_live:,}, scratch {n_new:,}; in the live folder only (left as they are): {len(only_live)} {only_live[:15]}')
+    if not live:
+        print(f'\nRESULT: dry run passed | new page saved at {scratch}page_new.html | nothing the site reads was changed, nothing deployed'); return
+    if not ''.join(os.environ.get('CLOUDFLARE_API_TOKEN', '').split()): sys.exit('STOP: CLOUDFLARE_API_TOKEN is not set; nothing changed')
+    # ---- live: keep a copy of what is there now, deploy the page, then the files
+    s3.upload_file(f'{W}/old.html', B, scratch + 'before/page.html')
+    s3.copy_object(Bucket=B, Key=scratch + 'before/hosp_index.json', CopySource={'Bucket': B, 'Key': sp + 'hosp_index.json'})
+    print('saved a copy of the live per-code files:', copy_all(tout + 'h/', scratch + 'before/h/'), 'files in', scratch + 'before/h/', flush=True)
+    shutil.copy(f'{W}/new.html', page)
+    env = dict(os.environ, **E, CLOUDFLARE_ACCOUNT_ID=E['R2_ACCOUNT_ID'])
+    subprocess.run([sys.executable, f'{HERE}/sitewide.py', d], check=True, env=env)
+    with pages_spill.offload(d):
+        r = subprocess.run(['npx', '--yes', 'wrangler@3.114.0', 'pages', 'deploy', 'site', '--project-name', 'upfront-dfw-preview', '--branch', 'main',
+                            '--commit-dirty=true'], cwd=d, env=env, capture_output=True, text=True)
+    print(r.stdout[-2000:], r.stderr[-2000:])
+    if r.returncode: sys.exit('deploy failed; the site and its files are unchanged')
+    with tarfile.open(f'{W}/site.tgz', 'w:gz') as t: t.add(d, arcname='.')
+    s3.upload_file(f'{W}/site.tgz', B, 'site/deploy/current.tgz')
+    deploy_lock.release()
+    print('page deployed; copying the checked per-code files into', tout + 'h/', flush=True)
+    n = copy_all(scratch + 'h/', tout + 'h/')
+    s3.copy_object(Bucket=B, Key=sp + 'hosp_index.json', CopySource={'Bucket': B, 'Key': scratch + 'hosp_index.json'})
+    if gsnap: audit_gate.save_snapshot(s3, B, 'dfw', gsnap)
+    s3.put_object(Bucket=B, Key=scratch + 'published.json', Body=json.dumps({'build': bid, 'files': n, 'at': time.strftime('%Y%m%d-%H%M%S')}).encode())
+    m = subprocess.run([sys.executable, f'{HERE}/../bot/site_r2.py', 'mirror'], env=env, capture_output=True, text=True)   # the website reads R2: copy now, not at the next half hour
+    print(m.stdout[-1500:], m.stderr[-1500:])
+    print(f'\nRESULT: live | {n:,} per-code files copied | before-copy kept in {scratch}before/ | https://files.healthcare/price-finder/'
+          + ('' if m.returncode == 0 else ' | the copy to the website storage did not finish here; the half-hourly copy will finish it'))
+
+
 if __name__ == '__main__':
-    if sys.argv[1:] != ['build']: sys.exit(__doc__)
-    build()
+    a = sys.argv[1:]
+    if a == ['build']: build()
+    elif len(a) == 2 and a[0] in ('check', 'publish'): step2(a[1], a[0] == 'publish')
+    else: sys.exit(__doc__)

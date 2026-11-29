@@ -1,14 +1,24 @@
-name: DFW hospital prices only (step 1, build and compare)
+name: DFW hospital prices only
 
 # Nov 28, 2026 (Betsy: write the one-off hospital-only job). DFW's hospital table is otherwise rebuilt only inside the
 # monthly refresh on a rented machine. This rebuilds it on a free GitHub machine from the same inputs the live build used,
 # into a scratch folder (work/dfw-hosp-only/<time>/), and compares it with the live build. It writes nothing the site
 # reads and deploys nothing. Code: site/dfw_hosp_only.py.
+# Nov 29, 2026 (Betsy: "step 2 go"): step = check (dry run of the page change and its checks; changes nothing) or publish
+# (the same, then deploys the page and copies the checked files into place, keeping a copy of what was there).
 on:
   workflow_dispatch:
+    inputs:
+      step:
+        description: "build = step 1 (scratch rebuild + compare); check = step 2 dry run; publish = step 2 live"
+        default: "build"
+      scratch:
+        description: "For check/publish: the scratch folder step 1 printed (work/dfw-hosp-only/<time>/)"
+        default: ""
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: dfw-hospital-only
@@ -25,6 +35,13 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}   # the website's own files stay on R2 (bot/site_r2.py)
+      SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      GH_TOKEN: ${{ github.token }}
+      STEP: ${{ inputs.step }}
+      SCRATCH: ${{ inputs.scratch }}
       NP: "4"
       MEM: "11GB"
       PYTHONUNBUFFERED: "1"
@@ -33,7 +50,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install boto3==1.35.36 duckdb==1.1.3 ijson zstandard
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install boto3==1.35.36 duckdb==1.1.3 ijson zstandard requests==2.32.3 rapidfuzz==3.10.0
       - run: sudo mkdir -p /d && sudo chown "$USER" /d
       - shell: bash -eo pipefail {0}
-        run: python site/dfw_hosp_only.py build | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          case "$STEP" in
+            build) python site/dfw_hosp_only.py build | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            check|publish) python site/dfw_hosp_only.py "$STEP" "$SCRATCH" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) echo "step must be build, check or publish"; exit 1 ;;
+          esac
