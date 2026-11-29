@@ -339,7 +339,7 @@ def audit_area(args):
             if not r[5]:
                 if v < 0:
                     o.add('D1', **base, detail='negative hospital rate')
-                if drg and not r[4] and 0 < v < 100:
+                if drg and not r[4] and 0 < v < 100 and not (len(r) > 9 and (r[9] or 0) & 32):   # Nov 28: kept on purpose, labeled "under $100 for a hospital stay"
                     o.add('D3p' if drgw else 'D3', **base, detail='hospital stay under $100 in the hospital file')
             elif v > 100:
                 o.add('D6', **base, detail=f'{v}% of charges (hospital file)')

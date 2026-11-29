@@ -552,6 +552,9 @@ FACT = {
         ("CMS's separate charity-care subsidy (which at some safety-net hospitals is larger than the stay payment itself)", "CMS's separate uncompensated care payments"),
         ("As of the October 2026 data, 68,644 of 74,532 providers are placed (92%)",
          "In the provider list the map was last built from (October 2026, 74,532 providers), 68,644 are placed (92%)"),
+        # Nov 28, 2026 (Betsy): hospital-file amounts that are not a plain price stay on the page, labeled
+        ('<h3 id=\"price-shown\">How we pick the price you see</h3>',
+         '<h3 id=\"hospital-labels\">Amounts in hospital files that are not a set price</h3><p>Hospitals say how each insurer amount was set. When the amount is not a plain price for the service, we still show it, with a label, after the plain prices, and we leave it out of comparisons and page figures: an amount <b>calculated from a percent of charges</b> (the hospital\u2019s own math from its list charge); a <b>per-day rate</b>; the hospital\u2019s <b>estimate from a formula</b>; a line for <b>part of the service only</b> (a billing modifier); and an amount <b>under $100 for a hospital stay</b>, which is most likely a payment weight or placeholder typed into the dollar column. From builds after November 28, 2026.</p><h3 id=\"price-shown\">How we pick the price you see</h3>'),
     ],
 }
 PF_FACT = [

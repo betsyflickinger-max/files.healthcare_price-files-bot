@@ -23,3 +23,23 @@ $0 rates and percent-of-charges rates get none of these labels ($0 is already co
 - **Monthly census report** (`reports/census/<month>.md`, section "Rates that may never be used"). The counting runs inside
   each insurer-file census on the rented machines, so it is **off until Betsy switches it on**
   (`IN_CENSUS` in `rate_labels.py`, or `RATE_LABELS=1`). On the biggest files it adds machine time.
+
+## Labels on hospital-file amounts that are not a set price
+
+Added Nov 28, 2026 (Betsy: "treated the same as capitation"). Code: `site/h2_build.py` (markers), `site/pf_table.py` (labels and order).
+
+On Nov 4, 2026 the hospital build began removing these lines outright. That left many hospitals with no insurer amount at
+all for a service (DFW colonoscopy 45378: 893 comparable in-network lines in the October build, 32 in November). They now
+stay, each with a label, sorted after plain prices, and left out of comparisons and page figures.
+
+| Marker | Label on the page | Rule |
+|---|---|---|
+| 1 | same price for many procedures | Same dollar amount, same file, insurer, plan and fee type, on 5 or more codes (unchanged) |
+| 2 | calculated from a percent of charges | A dollar amount on a line whose method the hospital gives as a percent of charges |
+| 4 | per-day rate, not a total | A dollar amount on a line whose method is per diem |
+| 8 | hospital estimate from a formula | A dollar amount on a line whose method is "other" and that carries a formula |
+| 16 | part of the service only | The line has a billing modifier |
+| 32 | under $100 for a hospital stay | A hospital-stay (DRG) dollar amount under $100 |
+
+Any marker other than 0 means the amount is not compared with cash prices, not used in hospital profiles and not used in
+procedure-page figures. Cash prices on lines with a modifier are still left out (the cash row has no marker field).
