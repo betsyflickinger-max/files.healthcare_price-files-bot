@@ -110,7 +110,11 @@ for slug, (name, *_rest) in CP.CITIES.items():
     if months: AREAS[key] = {"name": name, "npis": months[-1] + "npis.json", "embed": months[-1] + "embed.json", "registry": CP.npis_key(slug)}
     for d_ in reversed(months):   # newest finished build with the area's own hospital files (as city_page.py picks them)
         if exists(d_ + "hosp/hosp_index.json"):
-            MARKETS[key] = {"name": name, "state": st, "hidx": json.loads(get_bytes(d_ + "hosp/hosp_index.json")), "h": d_ + "hosp/h/"}
+            hidx_ = json.loads(get_bytes(d_ + "hosp/hosp_index.json"))
+            # Nov 28, 2026: read the per-code folder the index names ("h", written since Nov 9 by site/hosp_area.py), the way
+            # the page does (site/city_page.py). This used to read hosp/h/ always, so after a rebuild into a fresh folder the
+            # cash tables kept reading the older per-code files against the new index.
+            MARKETS[key] = {"name": name, "state": st, "hidx": hidx_, "h": hidx_.get("h") or d_ + "hosp/h/"}
             break
     else:
         print(f"{name}: no hospital price files yet, skipped")

@@ -108,7 +108,8 @@ for slug, (name, _, loc, locname) in CP.CITIES.items():
     d = months[-1]
     hosp = None
     for d_ in reversed(months):   # newest finished build that has the area's own hospital files (as city_page.py picks them)
-        if exists(d_ + "hosp/hosp_index.json"): hosp = (json.loads(get_bytes(d_ + "hosp/hosp_index.json"))["src"], d_ + "hosp/h/"); break
+        if exists(d_ + "hosp/hosp_index.json"):   # Nov 28, 2026: the per-code folder the index names ("h"), as the page reads it; older indexes: hosp/h/
+            hx_ = json.loads(get_bytes(d_ + "hosp/hosp_index.json")); hosp = (hx_["src"], hx_.get("h") or d_ + "hosp/h/"); break
     D_ = json.loads(get_bytes(d + "embed.json"))
     lines = sum(c.get("n", 0) for c in D_["codes"].values()); have = sum(c in D_["codes"] for c in FEATURED)
     if lines == 0 or have < 45:   # a finished build with no rates (or few featured codes) is a broken build, not a real market
