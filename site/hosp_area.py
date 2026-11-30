@@ -269,7 +269,7 @@ def run():
                                                              HPFX=O.HPFX), finished)
             busy += not finished
         failed = [j['name'] for j in todo if j['id'] not in hdone]
-        O.log('parse:', len(todo) - len(failed), 'of', len(todo), 'files parsed;', busy, 'machines working')
+        O.log('parse:', len(todo) - len(failed), 'of', len(todo), 'files parsed;', busy, 'shares of the work not finished (see the lines above for which machines launched)')   # Nov 30: said 'machines working' even when none could launch
         if not busy:
             st['parse_failed'] = failed; st['stage'] = 'h2'
     if S7 and st['stage'] in ('h2', 'publish', 'done'):   # 'done': still checks for a newer insurer build to republish
@@ -290,7 +290,7 @@ def run():
             O.ensure(st, role, O.SIZE_H2, f"/root/v/bin/python /root/h/hosp_area.py h2 {' '.join(g)} >> /root/run.log 2>&1",
                      dict(SP=SP, NP='8', MEM='11GB'), finished)
             busy += not finished
-        O.log('h2:', len([a for a in areas if a in done]), 'of', len(areas), 'areas built;', busy, 'machines working')
+        O.log('h2:', len([a for a in areas if a in done]), 'of', len(areas), 'areas built;', busy, 'groups not finished' + (' (no machines rented: h2_free)' if os.environ.get('H2_FREE') == '1' else ''))
         if not busy: st['stage'] = 'publish'
     if st['stage'] == 'done' and not st.get('names_fixed'): st['stage'] = 'publish'
     if st['stage'] == 'publish':
@@ -333,15 +333,29 @@ def replan():
     old, new = O.getj(SP + 'areas.json', {}), plan_areas(O)
     ids = lambda a, P: sorted(j['id'] for j in P.get(a, {}).get('jobs', []))
     changed = sorted(a for a in set(old) | set(new) if ids(a, old) != ids(a, new))
-    if not changed: O.log('replan: every area has the same hospital files as before; nothing changed'); return
+    cached = {k.rsplit('/', 1)[1][:-8] for p in O.HPFX_READ for k in O.ls(p + 'rows/')}
+    # Nov 30, 2026: files on the list that were never read (their machine died before reaching them) are read too, and
+    # their areas rebuilt. A file that stopped the reader twice (hosp_every.py tried/<id>.json) is left out and named,
+    # so it is not queued again every week.
+    crashed = set()
+    for k in O.ls(O.HPFX + 'tried/'):
+        try:
+            if json.loads(O.s3.get_object(Bucket=O.B, Key=k)['Body'].read()).get('n', 0) >= 2: crashed.add(k.rsplit('/', 1)[1][:-5])
+        except Exception: pass
+    todo, seen, unread_areas, skipped = [], set(), set(), set()
+    for an, a in new.items():
+        for j in a['jobs']:
+            if j['id'] in cached: continue
+            if j['id'] in crashed: skipped.add(j.get('name', j['id'])); continue
+            unread_areas.add(an)
+            if j['id'] not in seen: seen.add(j['id']); todo.append(j)
+    todo.sort(key=lambda j: j['id'])
+    if skipped: O.log('replan: not queued, stopped the reader twice:', '; '.join(sorted(skipped)))
+    if not changed and not todo: O.log('replan: every area has the same hospital files as before and none is unread; nothing changed'); return
     for a in changed:
         O.log(f"replan {a}: {len(ids(a, old))} -> {len(ids(a, new))} hospital files (+{len(set(ids(a, new)) - set(ids(a, old)))} new, -{len(set(ids(a, old)) - set(ids(a, new)))} gone)")
-    cached = {k.rsplit('/', 1)[1][:-8] for p in O.HPFX_READ for k in O.ls(p + 'rows/')}
-    todo, seen = [], set()
-    for a in new.values():
-        for j in a['jobs']:
-            if j['id'] not in cached and j['id'] not in seen: seen.add(j['id']); todo.append(j)
-    todo.sort(key=lambda j: j['id'])
+    if unread_areas - set(changed): O.log('replan: same list but unread files in', ', '.join(sorted(unread_areas - set(changed))))
+    changed = sorted(set(changed) | unread_areas)
     O.putj(SP + f"areas_before_{time.strftime('%Y%m%d-%H%M%S')}.json", old)
     O.putj(SP + 'areas.json', new); O.putj(SP + 'todo.json', todo)
     O.bundle()

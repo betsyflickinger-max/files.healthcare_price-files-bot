@@ -96,9 +96,27 @@ def main():
     os.makedirs(f'{HERE}/out', exist_ok=True)
     done = {o['Key'].rsplit('/', 1)[1][:-5] for pg in s3.get_paginator('list_objects_v2').paginate(Bucket=B, Prefix=PFX + 'done/') for o in pg.get('Contents', [])}
     logf = open(f'{HERE}/out/log.jsonl', 'a')
+    # Nov 30, 2026: one file that kills the reader outright (no error to catch; Nov 29 and Nov 30 a Texas machine died three
+    # times on the same file) also blocked every file queued behind it: 10 and 11 files never tried. Each file now gets a
+    # small "started" note (tried/<id>.json) before it is read. A file found started twice and never finished is skipped
+    # and written down as failed, and the machine goes on to the rest. An ordinary caught error clears the note.
+    def tries(tag):
+        try: return json.loads(s3.get_object(Bucket=B, Key=PFX + f'tried/{tag}.json')['Body'].read()).get('n', 0)
+        except Exception: return 0
+    def set_tries(tag, n, name=''):
+        try: s3.put_object(Bucket=B, Key=PFX + f'tried/{tag}.json', Body=json.dumps({'n': n, 'name': name, 'at': time.time()}).encode())
+        except Exception: pass
     for k, j in enumerate(jobs, 1):
         tag = j['id']
         if tag in done: continue
+        n_tried = tries(tag)
+        if n_tried >= 2:
+            rec = dict(j, ok=False, err='stopped the reader twice without an error; skipped so the files behind it are read', secs=0)
+            logf.write(json.dumps(rec) + '\n'); logf.flush()
+            s3.upload_file(f'{HERE}/out/log.jsonl', B, PFX + f"log_{E.get('SHARD','0')}.jsonl")
+            print(k, len(jobs), 'SKIPPED (stopped the reader twice)', j['name'], flush=True)
+            continue
+        set_tries(tag, n_tried + 1, j.get('name', ''))
         if V2 and store.exists(s3, B, HOLD):
             print('hospital queue on hold (', HOLD, '): stopping between files; finished files stay done', flush=True)
             break
@@ -132,6 +150,7 @@ def main():
             rec.update(ok=True, rows=c, secs=round(time.time() - t0), sha256=sha)
         except Exception as e:
             rec.update(ok=False, err=f'{type(e).__name__}: {str(e)[:300]}', secs=round(time.time() - t0))
+            set_tries(tag, 0, j.get('name', ''))   # a caught error is not a crash
             for p in (raw, raw + '.zst', raw + '.nb'):
                 if os.path.exists(p): os.remove(p)
         logf.write(json.dumps(rec) + '\n'); logf.flush()
