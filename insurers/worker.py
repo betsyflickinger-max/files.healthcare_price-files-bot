@@ -115,6 +115,10 @@ def one(job, shared=None):
     src, extra = url, []
     if url.split("?")[0].endswith(".7z"):  # BSW posts 7-Zip archives: unpack the rate file first
         src, extra = unpack_7z(url), ["--source-url", url.split("?")[0]]
+    elif url.split("?")[0].lower().endswith(".zip") and "caresource.com/" not in url:
+        # Nov 30, 2026: Oscar's Optum Behavioral files are a .zip holding one .json. The reader (mrfrows) opens .gz and
+        # plain .json only, so unpack first. CareSource zips keep their own path (pipeline/caresource.py).
+        src, extra = unpack_zip(url), ["--source-url", url.split("?")[0]]
     import fleet
     new = stem(fleet.link_name(src) if src.startswith("http") else Path(src).name)
     res = dict(slot=job["slot"], url=url, table=new, prev_table=job.get("prev_table", ""), ok=False)
@@ -280,6 +284,29 @@ def unpack_7z(url):
         z.extract(path=out, targets=[member])
     arc.unlink()
     return str(out / member)
+
+
+def unpack_zip(url):
+    """Download a .zip and extract its rate file (the largest .json inside). The extracted file is named after the
+    zip, not the inner file, so the table name keeps the insurer (Oscar's inner names start "2014_OBH_MRRF_...").
+    Returns the local path."""
+    import zipfile
+    name = stem(url.split("?")[0].rsplit("/", 1)[-1])
+    arc = DATA / f"dl_{name}.zip"
+    with requests.get(url, stream=True, timeout=600) as r:
+        r.raise_for_status()
+        with open(arc, "wb") as f:
+            for ch in r.iter_content(8 << 20):
+                f.write(ch)
+    out = DATA / "unpacked"
+    out.mkdir(exist_ok=True)
+    dst = out / f"{name}.json"
+    with zipfile.ZipFile(arc) as z:
+        member = max((i for i in z.infolist() if i.filename.lower().endswith(".json")), key=lambda i: i.file_size)
+        with z.open(member) as fi, open(dst, "wb") as fo:
+            shutil.copyfileobj(fi, fo, 8 << 20)
+    arc.unlink()
+    return str(dst)
 
 
 def wake_github():
