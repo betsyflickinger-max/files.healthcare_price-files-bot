@@ -371,6 +371,10 @@ def publish(st):
     s3.download_file(B, 'site/deploy/current.tgz', '/tmp/pub/site.tgz')
     shutil.rmtree('/tmp/pub/deploy', ignore_errors=True)
     with tarfile.open('/tmp/pub/site.tgz') as t: t.extractall('/tmp/pub/deploy')
+    # Nov 30, 2026 (Betsy): keep last month's DFW page when a new month replaces it (site/prev_month.py). The page that is
+    # live right now is set aside here and saved once the deploy has succeeded. Never blocks the refresh.
+    try: shutil.copy('/tmp/pub/deploy/site/price-finder/index.html', '/tmp/pub/outgoing.html')
+    except Exception as e: print('previous month: could not set the live DFW page aside:', e)
     shutil.copy('/tmp/pub/new.html', '/tmp/pub/deploy/site/price-finder/index.html')
     # quality ratings are matched by provider position: re-place them for this build's provider order (Oct 18, 2026 fix;
     # the old file kept last build's positions and showed ratings on the wrong providers)
@@ -399,6 +403,8 @@ def publish(st):
     s3.upload_file('/tmp/pub/site.tgz', B, 'site/deploy/current.tgz')
     deploy_lock.release()
     audit_gate.save_snapshot(s3, B, 'dfw', gsnap)
+    import prev_month   # saved before cleanup(); cleanup keeps this build and the one before it, which the saved page reads
+    st['prev_saved'] = prev_month.save(s3, B, 'dfw', '/tmp/pub/outgoing.html', f'site/every/{prev}/', f'site/every/{prev}/h/', TOUT, 'Dallas–Fort Worth')
     st['stage'] = 'live'; st['live_at'] = time.strftime('%Y-%m-%d %H:%M')
     putj(SP + 'state.json', st)   # Nov 8, 2026: live is recorded before the cleanup, so a stopped cleanup never re-deploys
     st['cleanup'] = cleanup(prev)
