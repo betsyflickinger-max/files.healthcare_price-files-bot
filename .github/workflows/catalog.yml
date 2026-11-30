@@ -17,7 +17,7 @@ on:
         description: "Insurer (anthem, cigna, uhc, aetna, hcsc)"
         default: "anthem"
       cmd:
-        description: "build (read the index), allowed (only its out-of-network file links), report or rows"
+        description: "build (read the index), newer (all five insurers: rebuild only one that lists a newer month), allowed (only its out-of-network file links), report or rows"
         default: "build"
       states:
         description: "For report/rows: states, comma separated (blank = all)"
@@ -29,10 +29,16 @@ jobs:
     # built only Anthem; UnitedHealthcare's November catalog was never made (the one hand-started build on Nov 2 crashed
     # because its listing was empty that day), so five DFW networks stayed on October links that were later archived.
     # A manual run still builds only the insurer typed in.
+    # Nov 30, 2026: the daily newest-month check (Nov 29) never ran. GitHub's own schedule does not fire reliably on this
+    # repo, and the Cloudflare timer (timer/worker.js), which starts everything else, did not know about it. The timer now
+    # starts it with cmd=newer. One build per insurer at a time, so a late GitHub start waits and then finds nothing to do.
+    concurrency:
+      group: catalog-${{ matrix.insurer }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
-        insurer: ${{ fromJSON(github.event_name == 'schedule' && '["anthem","cigna","uhc","aetna","hcsc"]' || format('["{0}"]', inputs.insurer || 'anthem')) }}
+        insurer: ${{ fromJSON((github.event_name == 'schedule' || inputs.cmd == 'newer') && '["anthem","cigna","uhc","aetna","hcsc"]' || format('["{0}"]', inputs.insurer || 'anthem')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
@@ -51,9 +57,9 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -c "import ijson; print('ijson backend:', ijson.backend)"
       - id: need
-        if: ${{ github.event.schedule == '23 11 * * *' }}
+        if: ${{ github.event.schedule == '23 11 * * *' || inputs.cmd == 'newer' }}
         run: python insurers/catalog.py behind --insurer "${{ matrix.insurer }}" | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: ${{ (inputs.cmd || 'build') == 'build' && (github.event.schedule != '23 11 * * *' || steps.need.outputs.build == '1') }}
+      - if: ${{ ((inputs.cmd || 'build') == 'build' && github.event.schedule != '23 11 * * *') || steps.need.outputs.build == '1' }}
         run: python insurers/catalog.py build --insurer "${{ matrix.insurer }}"
       - if: ${{ inputs.cmd == 'allowed' }}
         run: python insurers/catalog.py allowed --insurer "${{ inputs.insurer }}"
