@@ -145,6 +145,31 @@ def plan_areas(O):
             f = files.get(m.get('mrf_url', ''))
             if f and f.get('sha256') and f.get('r2_key') and m.get('status') != identity.WRONG_STATUS:
                 cur[m['ccn']] = (m['mrf_url'], f['r2_key'], f['sha256'])
+    # Nov 29, 2026 (Betsy: "how do we solve for the 100 skipped files and future skipped files"): Medicare's Hospital
+    # General Information list has no rehab or long-term hospitals, so 100 saved Texas files had no ZIP and were skipped
+    # without a word. Now a hospital with no ZIP there is looked up by its Medicare number in the hand-found list
+    # (data/hospital_zip_extra.csv), then in CMS's Provider of Services file (every Medicare provider; same source as
+    # hosp_zip_lookup.py). Answers are kept in storage (reference/geo/pos_zip.json) so each hospital is asked once; a miss
+    # is asked again after a week. Whatever is still without a ZIP is named in the log, never skipped silently.
+    try: extra = {r['ccn']: r['zip'].strip()[:5] for r in csv.DictReader(open(f'{HERE}/../data/hospital_zip_extra.csv')) if r.get('zip')}
+    except Exception: extra = {}
+    pos = O.getj('reference/geo/pos_zip.json', {}) or {}
+    pos_new, still = [0], []
+    def pos_zip(ccn):
+        c = pos.get(ccn)
+        if c and (c.get('zip') or time.time() - c.get('at', 0) < 7 * 86400): return c.get('zip', '')
+        import urllib.parse, urllib.request
+        z_, nm = '', ''
+        try:
+            u = ('https://data.cms.gov/data-api/v1/dataset/8ba0f9b4-9493-4aa0-9f82-44ea9468d1b5/data?'
+                 + urllib.parse.urlencode({'filter[PRVDR_NUM]': ccn, 'size': 5}))
+            rows = [x for x in json.loads(urllib.request.urlopen(u, timeout=60).read())
+                    if x.get('PRVDR_NUM') == ccn and (x.get('ZIP_CD') or '')[:5].isdigit()]
+            if rows: z_, nm = rows[0]['ZIP_CD'][:5], f"{rows[0].get('FAC_NAME')}, {rows[0].get('CITY_NAME')}"
+        except Exception as e:
+            O.log('Provider of Services lookup failed for', ccn, type(e).__name__); return ''   # not saved: asked again next run
+        pos[ccn] = {'zip': z_, 'name': nm, 'at': time.time(), 'source': 'CMS Provider of Services file'}; pos_new[0] += 1
+        return z_
     areas, nozip = {}, 0
     for r in csv.DictReader(open(f'{HERE}/../data/hospitals.csv')):
         if (r['state'] == 'TX') == S7 or r['state'] != 'TX' and not (S7 and r['state'] in STATES): continue
@@ -155,7 +180,8 @@ def plan_areas(O):
         if not r['last_key'] or not r['last_sha256']: continue
         if identity.is_wrong(wrong, r['ccn'], r['mrf_url']): nfix += 1; continue
         z = zips.get(r['ccn'], '')
-        if not z and not S7: nozip += 1; continue
+        if not z and not S7: z = extra.get(r['ccn'], '') or pos_zip(r['ccn'])
+        if not z and not S7: nozip += 1; still.append(f"{r['name'].title()} ({r['ccn']})"); continue
         a = STATES[r['state']] if S7 else area(z)
         if a == 'dfw': continue
         j = dict(id=r['last_sha256'][:16], key=r['last_key'], url=r['mrf_url'], name=r['name'].title(), ccn=r['ccn'], zip=z)
@@ -166,6 +192,10 @@ def plan_areas(O):
         if not p and S7: p = f"site/every-st/{a}/{O.BID.split('-', 2)[2]}/"   # the state's insurer build is still running; same folder
         if p: out[a] = dict(prefix=p, jobs=jobs)
         else: O.log('no insurer build for', a, '- skipped')
+    if pos_new[0]:
+        try: O.putj('reference/geo/pos_zip.json', pos)
+        except Exception as e: O.log('could not save the ZIP answers:', e)
+    if still: O.log('STILL NO ZIP, left off (add to data/hospital_zip_extra.csv):', '; '.join(still[:60]), '...' if len(still) > 60 else '')
     O.log(sum(len(v['jobs']) for v in out.values()), 'hospital files in', len(out), 'areas;', nozip, 'saved files with no Medicare ZIP;',
           nnew, 'newer than October;', nfix, "left off as another hospital's file")
     return out
@@ -281,6 +311,48 @@ def run():
             st['stage'] = 'done'
             O.log('published:', st['published'])
     O.putj(SP + 'state.json', st)
+
+
+def replan():
+    """Nov 29, 2026 (Betsy: weekly hospital catch-up). Remake a build's hospital list after it was planned, so files saved
+    or changed since then get onto the pages without waiting for next month. Texas areas only for now (the state scopes
+    split some states into regions and need their own version). Compares the new list with the build's areas.json; if no
+    area changed it does nothing. Otherwise: keeps a copy of the old list (areas_before_<time>.json), saves the new one
+    and the list of files not read yet, clears the changed areas' build and publish marks, and sets the build back to its
+    reading step. The next runs of hosp-areas.yml read the new files, and the changed areas are rebuilt and republished;
+    areas whose list did not change are left exactly as they are.
+    Usage: BUILD=hosp-tx-2026-11 python site/hosp_area.py replan"""
+    if S7: sys.exit('replan covers the Texas areas only for now; nothing changed')
+    os.environ.setdefault('BUILD', 'hosp-tx-' + time.strftime('%Y-%m'))
+    sys.path.insert(0, HERE)
+    import orchestrate as O
+    SP = O.SP
+    st = O.getj(SP + 'state.json', None)
+    if not st: O.log('no build', O.BID, 'yet: the normal run plans it'); return
+    if st.get('stage') in ('plan', 'parse'): O.log('build', O.BID, 'is still at', st['stage'], '- nothing to replan'); return
+    old, new = O.getj(SP + 'areas.json', {}), plan_areas(O)
+    ids = lambda a, P: sorted(j['id'] for j in P.get(a, {}).get('jobs', []))
+    changed = sorted(a for a in set(old) | set(new) if ids(a, old) != ids(a, new))
+    if not changed: O.log('replan: every area has the same hospital files as before; nothing changed'); return
+    for a in changed:
+        O.log(f"replan {a}: {len(ids(a, old))} -> {len(ids(a, new))} hospital files (+{len(set(ids(a, new)) - set(ids(a, old)))} new, -{len(set(ids(a, old)) - set(ids(a, new)))} gone)")
+    cached = {k.rsplit('/', 1)[1][:-8] for p in O.HPFX_READ for k in O.ls(p + 'rows/')}
+    todo, seen = [], set()
+    for a in new.values():
+        for j in a['jobs']:
+            if j['id'] not in cached and j['id'] not in seen: seen.add(j['id']); todo.append(j)
+    todo.sort(key=lambda j: j['id'])
+    O.putj(SP + f"areas_before_{time.strftime('%Y%m%d-%H%M%S')}.json", old)
+    O.putj(SP + 'areas.json', new); O.putj(SP + 'todo.json', todo)
+    O.bundle()
+    for a in changed:
+        try: O.s3.delete_object(Bucket=O.B, Key=SP + f'h2/{a}.done')   # a small marker, as redo() does; the built files stay
+        except Exception: pass
+        st.get('published', {}).pop(a, None); st.get('publish_tries', {}).pop(a, None)
+    st['launches'] = {}
+    st.update(stage='parse', shards=min(8, max(1, len(todo) // 20)), todo=len(todo), areas=sorted(new))
+    O.putj(SP + 'state.json', st)
+    O.log('replan:', len(changed), 'areas changed;', len(todo), 'hospital files to read; build set back to its reading step')
 
 
 def redo(areas):
@@ -615,6 +687,7 @@ def state_by_state(O, st):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'redo': redo(sys.argv[2:])
+    elif sys.argv[1] == 'replan': replan()
     elif sys.argv[1] == 'h2': h2(sys.argv[2:])
     elif sys.argv[1] == 'split': import region_split; region_split.main(sys.argv[2])   # Oct 31, 2026: on a rented machine
     else: run()
