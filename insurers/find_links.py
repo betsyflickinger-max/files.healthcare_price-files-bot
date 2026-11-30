@@ -222,6 +222,64 @@ def newer_dated(url, today):
     return None
 
 
+AETNA = "https://mrf.healthsparq.com/aetnacvs-egress.nophi.kyruushsq.com/prd/mrf/AETNACVS_I/"
+AETNA_BRANDS = ("ALICSI", "ALICFI")   # self-funded employers, insured plans
+
+
+def _aetna_files(when):
+    """Aetna's own file list for one posting ("latest" or a date like 2026-10-05), both brands:
+    {file name: (link, set of (plan id, plan name) that use the file)}. Aetna keeps each month's list at <brand>/<date>/."""
+    import json
+    out = {}
+    for b in AETNA_BRANDS:
+        base = AETNA + b + "/"
+        for f in json.loads(_get(base + ("" if when == "latest" else when + "/") + "latest_metadata.json")).get("files", []):
+            if f.get("fileSchema") != "IN_NETWORK_RATES":
+                continue
+            plans = out.setdefault(f.get("fileName", ""), (base + f["filePath"], set()))[1]
+            for p in f.get("reportingPlans") or []:   # the trailing _1555 on insured plan names changes monthly
+                plans.add((p.get("planId"), re.sub(r"_\d+$", "", " ".join((p.get("planName") or "").replace("\u00c2", " ").split()))))
+    return out
+
+
+def aetna_same_plans(have_url, anchor=""):
+    """Nov 30, 2026 (Betsy: every network on its newest file). Aetna gives every file a new "pl-" id each month and
+    re-uses old ids for other networks: October's pl-1s7 (473 employers, Aetna Choice POS II) is November's pl-sk, and
+    November's pl-4xo is one union fund's file, not September's Open Access Aetna Select. So an id can never be followed.
+    What stays the same is who uses the file: Aetna's list names the plans on each file. Take the plans on the file we
+    have (from Aetna's list for that month) and return the one file in the newest list that the same plans use now.
+    Never a guess: at least 2 of every 3 plans must match and no other file may come close; otherwise say so.
+    have_url = the link we last read; anchor = "<date>|<file name>" for a network not read yet."""
+    m = re.search(r"/(\d{4}-\d{2}-\d{2})/inNetworkRates/([^/?]+)", have_url or "")
+    when, name = m.groups() if m else (anchor.split("|", 1) + [""])[:2]
+    if not (when and name):
+        return dict(url=have_url or "", how="no Aetna file to follow yet", http="", error="no anchor", found=False)
+    new = _aetna_files("latest")
+    newest = max((n[:10] for n in new), default="")
+    if newest <= when:
+        hit = new.get(name)
+        return dict(url=hit[0] if hit else have_url, how=f"Aetna's newest files are dated {newest or '?'}; nothing newer",
+                    http="", error="" if hit or have_url else "no match", found=bool(hit or have_url))
+    try:
+        mine = _aetna_files(when).get(name, ("", set()))[1]
+    except Exception as e:
+        return dict(url=have_url or "", how=f"could not read Aetna's file list for {when}: {_why(e)}", http="",
+                    error=str(e)[:200], found=False)
+    if not mine:
+        return dict(url=have_url or "", how=f"Aetna's {when} list does not show which plans used our file", http="",
+                    error="no plans", found=False)
+    best = sorted(((len(mine & plans), fn, url) for fn, (url, plans) in new.items() if mine & plans), reverse=True)[:2]
+    if not best or best[0][0] * 3 < len(mine) * 2 or (len(best) > 1 and best[1][0] * 2 > best[0][0]):
+        same = sum(1 for fn, (url, plans) in new.items() if len(mine & plans) * 3 >= len(mine) * 2)
+        why = "no file in its newest list is used by the same plans" if not best else \
+              f"{same:,} files in its newest list are used by the same plans, so ours cannot be told apart" if same > 1 else \
+              f"no file matches well enough (closest: {best[0][0]} of {len(mine)} plans)"
+        return dict(url=have_url or "", how=f"Aetna renames its files every month and {why}", http="", error="no match",
+                    found=False)
+    return dict(url=best[0][2], how=f"Aetna renamed this file: {best[0][0]} of the {len(mine)} plans on our {when} file "
+                f"now use this one (dated {newest})", http="", error="", found=True)
+
+
 def find(row, today, since):
     """Returns dict(url, how, http, error). since = date of the file we already have."""
     finder = row.get("finder", "")
@@ -236,9 +294,14 @@ def find(row, today, since):
             return healthsparq(row["finder_arg"])
         if finder == "connecticare":
             return connecticare(row["finder_arg"])
+        if finder == "aetna_plans":   # Nov 30, 2026: arg "<date>|<file name>" = a file known to be this network
+            return aetna_same_plans(row.get("current_url") or "", row["finder_arg"])
         if finder == "catalog":   # Oct 16, 2026: link from the newest insurer catalog (insurers/catalog.py), arg insurer|network|part
             import catalog
             ins, net, part = row["finder_arg"].split("|")
+            if ins == "aetna":   # Nov 30, 2026: Aetna re-uses its ids for other networks, so follow the plans, not the id
+                day = (row.get("last_updated_on") or "")[:10]
+                return aetna_same_plans(row.get("current_url") or "", f"{day}|{day}_{net}.json.gz" if day else "")
             c = catalog.current_link(ins, net, part)
             n = newer_dated(c["url"] if c else row.get("current_url", ""), today)
             if n:   # a newer month's file is up under the same name: the catalog is behind
