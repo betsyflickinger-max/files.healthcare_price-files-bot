@@ -91,3 +91,37 @@ def test_more_months_is_a_setting(tmp_path, monkeypatch):
     finally:
         monkeypatch.delenv("PREV_KEEP_MONTHS")
         importlib.reload(prev_month)
+
+
+def test_map_and_ratings_are_saved_with_the_page_and_not_changed_by_the_next_publish(tmp_path):
+    d = site(tmp_path)
+    live = Path(d) / "site/abilene/price-finder"
+    (live / "pf/q").mkdir(parents=True)
+    (live / "pf/g").mkdir(parents=True)
+    (live / "pf/q/quality.txt").write_text("OCT-QUALITY")
+    (live / "pf/g/geo.json").write_text("OCT-GEO")
+    (live / "basemap.json").write_text("OCT-BASEMAP")
+    s3 = S3()
+    assert prev_month.keep_outgoing(s3, "b", "abilene", d, NOV, "Abilene") == "2026-10"
+    (live / "pf/q/quality.txt").write_text("NOV-QUALITY")      # the publish that follows overwrites them
+    (live / "pf/g/geo.json").write_text("NOV-GEO")
+    assert s3.put["site/prev/abilene/pf/q/quality.txt"] == b"OCT-QUALITY"
+    assert s3.put["site/prev/abilene/pf/g/geo.json"] == b"OCT-GEO"
+    assert s3.put["site/prev/abilene/basemap.json"] == b"OCT-BASEMAP"
+    m = json.loads(s3.put["site/prev/abilene/meta.json"])
+    assert m["side"] == ["basemap.json", "pf/g/geo.json", "pf/q/quality.txt"]
+    assert list(s3.put)[-1] == "site/prev/abilene/meta.json"          # the note still comes last
+
+
+def test_dfw_side_files_are_taken_before_the_quality_file_is_rewritten(tmp_path):
+    deploy = tmp_path / "deploy/site/price-finder"
+    (deploy / "pf/q").mkdir(parents=True)
+    (deploy / "pf/q/quality.txt").write_text("NOV-QUALITY")
+    side = prev_month.copy_aside(str(deploy), str(tmp_path / "side"))   # orchestrate.py does this before the re-place
+    (deploy / "pf/q/quality.txt").write_text("DEC-QUALITY")             # the rekey writes the new file
+    old = tmp_path / "old.html"
+    old.write_text("dfw november")
+    s3 = S3()
+    assert prev_month.save(s3, "b", "dfw", str(old), "site/every/2026-11/", "", "site/every/2026-12/", "Dallas–Fort Worth", side=side) == "2026-11"
+    assert s3.put["site/prev/dfw/pf/q/quality.txt"] == b"NOV-QUALITY"
+    assert "pf/g/geo.json" not in json.loads(s3.put["site/prev/dfw/meta.json"])["side"]   # absent on DFW: not invented

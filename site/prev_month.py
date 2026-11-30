@@ -26,9 +26,14 @@ Step 2 (not in this file): one site function that serves site/prev/<area>/ at /<
 import json
 import os
 import re
+import shutil
+import tempfile
 import time
 
 KEEP_MONTHS = int(os.environ.get('PREV_KEEP_MONTHS') or 1)
+# The map and rating files the live page reads from its own folder. A publish overwrites them, so they are copied aside
+# at the same moment as the page (Nov 30, 2026: without them the saved page showed the new month's map and ratings).
+SIDE_FILES = ('pf/q/quality.txt', 'pf/g/geo.json', 'basemap.json')
 _PREFIX = re.compile(r'const PREFIX = ("(?:[^"\\]|\\.)*");')
 _MONTH = re.compile(r'(20\d{2}-(?:0[1-9]|1[0-2]))(?!\d)')
 
@@ -63,18 +68,35 @@ def should_save(old_t, new_t):
     return bool(a and b and a < b)
 
 
-def save(s3, B, slug, page, old_t, old_h, new_t, name=''):
-    """Copy the outgoing page and its note to storage. Returns the month saved, or '' (nothing to save, or it failed)."""
+def copy_aside(base, into):
+    """Copy the map and rating files under base (the live page's folder) into the folder `into`, before a publish overwrites them.
+    Returns {relative path: copied path} for the ones that exist."""
+    got = {}
+    for rel in SIDE_FILES:
+        src = os.path.join(base, rel)
+        if os.path.isfile(src):
+            os.makedirs(into, exist_ok=True)
+            dst = os.path.join(into, rel.replace('/', '__'))
+            shutil.copy(src, dst)
+            got[rel] = dst
+    return got
+
+
+def save(s3, B, slug, page, old_t, old_h, new_t, name='', side=None):
+    """Copy the outgoing page, its map and rating files, and its note to storage. Returns the month saved, or '' (nothing to save, or it failed)."""
     try:
         if not (page and os.path.isfile(page) and should_save(old_t, new_t)):
             print(f'previous month: nothing saved for {slug} (live {month_of(old_t) or "none"}, new {month_of(new_t) or "?"})', flush=True)
             return ''
         month = month_of(old_t)
         meta = dict(area=slug, name=name, month=month, t=old_t, h=old_h or '', replaced_by=month_of(new_t),
-                    page_bytes=os.path.getsize(page), saved=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+                    page_bytes=os.path.getsize(page), side=sorted(side or {}),
+                    saved=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
         where = [f'site/prev/{slug}/'] + ([f'site/prev/{slug}/{month}/'] if KEEP_MONTHS > 1 else [])
         for w in where:   # the page first, the note last: a note always describes a page that is there
             s3.upload_file(page, B, w + 'price-finder.html', ExtraArgs={'ContentType': 'text/html; charset=utf-8'})
+            for rel, local in sorted((side or {}).items()):   # the map and ratings belong with this page
+                s3.upload_file(local, B, w + rel)
             s3.put_object(Bucket=B, Key=w + 'meta.json', Body=json.dumps(meta).encode(), ContentType='application/json')
         print(f'previous month: saved the {month} {slug} page ({meta["page_bytes"] / 2**20:.1f} MiB) to site/prev/{slug}/', flush=True)
         return month
@@ -87,7 +109,8 @@ def keep_outgoing(s3, B, slug, deploy_dir, new_t, name=''):
     """city_page.py: call after the site is unpacked and before the new page is copied over the old one."""
     try:
         page, old_t, old_h = outgoing(deploy_dir, slug)
+        side = copy_aside(f'{deploy_dir}/site/{slug}/price-finder', tempfile.mkdtemp(prefix=f'prev-{slug}-'))
     except Exception as e:
         print(f'previous month: could not read the live {slug} page ({type(e).__name__}); the publish goes on', flush=True)
         return ''
-    return save(s3, B, slug, page, old_t, old_h, new_t, name)
+    return save(s3, B, slug, page, old_t, old_h, new_t, name, side)
