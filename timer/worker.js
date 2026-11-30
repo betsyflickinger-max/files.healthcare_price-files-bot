@@ -19,6 +19,7 @@ const JOBS = [
   ['47 9 2 * *', 'catalog.yml', { insurer: 'cigna', cmd: 'build' }],
   ['17 11 2 * *', 'catalog.yml', { insurer: 'uhc', cmd: 'build' }],
   ['17 10 6 * *', 'catalog.yml', { insurer: 'aetna', cmd: 'build' }],   // Aetna posts on the 5th
+  ['23 11 * * *', 'catalog.yml', { cmd: 'newer' }],                     // Nov 30: daily 5:23am Central, all five insurers: rebuild a catalog only if the insurer lists a newer month
   ['17 * 20-28 * *', 'hosp-areas.yml'],
   ['17 9 * * *', 'hospitals.yml'],
   ['37 9 * * *', 'names.yml', { max_codes: '20000' }],
