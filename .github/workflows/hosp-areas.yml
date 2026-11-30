@@ -16,7 +16,7 @@ on:
         description: "blank = Texas areas; s7 = the seven state pages (parses hospital files early while state builds run)"
         default: ""
       replan:
-        description: "1 = first remake the hospital list (Texas areas) so files saved since the plan are added; areas that did not change are left alone"
+        description: "1 = first remake the hospital list so files saved since the plan are added (areas that did not change are left alone); dry = only print what would change"
         default: ""
       h2_free:
         description: "1 = rent no machines for the per-area build step (the areas are built on free machines by hosp-redo.yml)"
@@ -50,6 +50,7 @@ jobs:
       BUILD: ${{ inputs.build }}
       HOSP_SCOPE: ${{ inputs.scope }}
       H2_FREE: ${{ inputs.h2_free }}
+      REPLAN_DRY: ${{ inputs.replan == 'dry' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,4 +64,6 @@ jobs:
           [ -z "$BUILD" ] && unset BUILD
           set -o pipefail   # Nov 29, 2026: a crash showed as a green run for nine days because tee hid it
           if [ "${{ inputs.replan }}" = "1" ]; then python site/hosp_area.py replan | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          # Nov 30, 2026: replan = dry prints what a re-plan would change for this build and stops (writes nothing, rents nothing)
+          if [ "${{ inputs.replan }}" = "dry" ]; then python site/hosp_area.py replan | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           python site/hosp_area.py run | tee -a "$GITHUB_STEP_SUMMARY"
