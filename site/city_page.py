@@ -551,6 +551,8 @@ def main():
     with tarfile.open(f'{A.out}/site.tgz') as t: t.extractall(d)
     if not os.path.isdir(f'{d}/functions/price-finder') or not os.path.isfile(f'{d}/site/price-finder/index.html'):
         sys.exit('STOP: site/deploy/current.tgz does not have the expected site/ and functions/ folders; nothing deployed')
+    import prev_month   # Nov 30, 2026 (Betsy): keep last month's page when a new month replaces it (site/prev_month.py)
+    prev_month.keep_outgoing(s3, B, A.city, d, prefix, name)
     os.makedirs(f'{d}/site/{A.city}/price-finder', exist_ok=True)
     shutil.copy(page, f'{d}/site/{A.city}/price-finder/index.html')
     if maps:
