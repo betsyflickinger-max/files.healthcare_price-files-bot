@@ -310,11 +310,17 @@ TOP_SCOPES = ("c1",)   # Oct 24, 2026 (Betsy OK'd): Upper Midwest (MI ND SD IA M
 FIRST_SCOPES = ("ar", "b1", "la", "b4", "az", "c1", "c2", "c3")   # Oct 22, 2026: Maryland, New Mexico, Montana next (Betsy OK'd batches 1-2)
 
 
+LIVE_SCOPES = ("dfw",)   # Dec 1, 2026: the live DFW board's new files go first. On Dec 1 all 66 DFW files (Molina's since
+                         # Nov 27, Aetna's and Christus's November files) sat at places 4,224 to 4,782 of 4,935, behind
+                         # every FIRST_SCOPES file, so the live site stayed a month behind while other states were read.
+
+
 def order(js):
-    """Claim and rent in this order: new files before re-reads of unchanged files, then FIRST_SCOPES' files, then the
-    biggest first (they take longest), then the oldest in line."""
-    return sorted(js, key=lambda j: (bool(j.get("backfill")), j.get("scope") not in FIRST_SCOPES,
-                                     j.get("scope") not in TOP_SCOPES, -j.get("mem", 8), j.get("enqueued_at", "")))
+    """Claim and rent in this order: new files before re-reads of unchanged files, then the live DFW board's files
+    (LIVE_SCOPES), then FIRST_SCOPES' files, then the biggest first (they take longest), then the oldest in line."""
+    return sorted(js, key=lambda j: (bool(j.get("backfill")), j.get("scope") not in LIVE_SCOPES,
+                                     j.get("scope") not in FIRST_SCOPES, j.get("scope") not in TOP_SCOPES,
+                                     -j.get("mem", 8), j.get("enqueued_at", "")))
 
 
 # ---- the launcher's side ----
