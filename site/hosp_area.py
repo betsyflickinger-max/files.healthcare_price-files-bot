@@ -322,7 +322,12 @@ def replan():
     reading step. The next runs of hosp-areas.yml read the new files, and the changed areas are rebuilt and republished;
     areas whose list did not change are left exactly as they are.
     Usage: BUILD=hosp-tx-2026-11 python site/hosp_area.py replan"""
-    if S7: sys.exit('replan covers the Texas areas only for now; nothing changed')
+    # Nov 30, 2026 (Betsy: "state"): the state scopes too. A state's own list is remade the same way. A state split into
+    # regional pages keeps its regions' entries; their lists are worked out again from the state's new list by split_flow
+    # on the next run (their 'hv' mark is cleared), which rebuilds and republishes only the regions whose files changed.
+    # REPLAN_DRY=1 prints what would change and writes nothing.
+    dry = os.environ.get('REPLAN_DRY') == '1'
+    if S7 and not os.environ.get('BUILD'): sys.exit('replan for a state scope needs BUILD (e.g. hosp-st-2026-11); nothing changed')
     os.environ.setdefault('BUILD', 'hosp-tx-' + time.strftime('%Y-%m'))
     sys.path.insert(0, HERE)
     import orchestrate as O
@@ -332,7 +337,12 @@ def replan():
     if st.get('stage') in ('plan', 'parse'): O.log('build', O.BID, 'is still at', st['stage'], '- nothing to replan'); return
     old, new = O.getj(SP + 'areas.json', {}), plan_areas(O)
     ids = lambda a, P: sorted(j['id'] for j in P.get(a, {}).get('jobs', []))
-    changed = sorted(a for a in set(old) | set(new) if ids(a, old) != ids(a, new))
+    if S7:   # regional entries (made by split_flow) are kept; only the states this scope plans are compared
+        full = dict(old); full.update(new)
+        changed = sorted(a for a in new if ids(a, old) != ids(a, new))
+    else:
+        full = new
+        changed = sorted(a for a in set(old) | set(new) if ids(a, old) != ids(a, new))
     cached = {k.rsplit('/', 1)[1][:-8] for p in O.HPFX_READ for k in O.ls(p + 'rows/')}
     # Nov 30, 2026: files on the list that were never read (their machine died before reaching them) are read too, and
     # their areas rebuilt. A file that stopped the reader twice (hosp_every.py tried/<id>.json) is left out and named,
@@ -356,15 +366,23 @@ def replan():
         O.log(f"replan {a}: {len(ids(a, old))} -> {len(ids(a, new))} hospital files (+{len(set(ids(a, new)) - set(ids(a, old)))} new, -{len(set(ids(a, old)) - set(ids(a, new)))} gone)")
     if unread_areas - set(changed): O.log('replan: same list but unread files in', ', '.join(sorted(unread_areas - set(changed))))
     changed = sorted(set(changed) | unread_areas)
+    if dry:
+        gb = sum(int(j.get('bytes') or 0) for j in todo) / 1e9
+        O.log('replan DRY RUN:', len(changed), 'areas would change:', ', '.join(changed), ';', len(todo), 'hospital files to read',
+              f'({gb:.1f} GB where the size is known)' if gb else '', '; nothing written'); return
     O.putj(SP + f"areas_before_{time.strftime('%Y%m%d-%H%M%S')}.json", old)
-    O.putj(SP + 'areas.json', new); O.putj(SP + 'todo.json', todo)
+    if S7 and _regions:
+        for a in changed:
+            for r in _regions.REGIONS.get(a, []):
+                if r in full: full[r] = dict(full[r], hv=None)   # split_flow works this region's list out again
+    O.putj(SP + 'areas.json', full); O.putj(SP + 'todo.json', todo)
     O.bundle()
     for a in changed:
         try: O.s3.delete_object(Bucket=O.B, Key=SP + f'h2/{a}.done')   # a small marker, as redo() does; the built files stay
         except Exception: pass
         st.get('published', {}).pop(a, None); st.get('publish_tries', {}).pop(a, None)
-    st['launches'] = {}
-    st.update(stage='parse', shards=min(8, max(1, len(todo) // 20)), todo=len(todo), areas=sorted(new))
+    st['launches'] = {k: v for k, v in st.get('launches', {}).items() if S7 and not k.startswith('hosp') and k[3:] not in changed}
+    st.update(stage='parse', shards=min(8, max(1, len(todo) // 20)), todo=len(todo), areas=sorted(new) if not S7 else st.get('areas', sorted(new)))
     O.putj(SP + 'state.json', st)
     O.log('replan:', len(changed), 'areas changed;', len(todo), 'hospital files to read; build set back to its reading step')
 
