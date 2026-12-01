@@ -21,7 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 IDLE = '/tmp/hosp_idle'                        # hosp_area.py writes this when its scope has nothing to do for now
 OWN = ['s7', 'nc', 'ct']                       # scopes from before state_scopes.json (no insurer-build pre-check, as before)
 SHARED = [k for k in json.load(open(f'{HERE}/state_scopes.json')) if not k.startswith('_')]
-TX_BUILDS = ['hosp-tx-2026-10']               # Texas metros' hospital builds this loop also moves along
+# Nov 30, 2026: November's Texas hospital build (hosp-tx-2026-11: 379 hospital files, rebuilt Nov 30) is the one to move
+# along now. This loop holds the 'site-build-v2' line for up to 320 minutes at a time, so a hand-started republish
+# (hosp-areas.yml) waits behind it and is replaced by the next hourly run; the loop has to do the republish itself.
+# Every area of that build is already built, so this rents nothing: it only publishes the pages, one at a time.
+TX_BUILDS = ['hosp-tx-2026-11']               # Texas metros' hospital builds this loop also moves along
 MAX_SECONDS = 320 * 60                         # the job's timeout is 350 minutes
 E = {k: ''.join(os.environ.get(k, '').split()) for k in ('R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET')}
 s3 = boto3.client('s3', endpoint_url=(os.environ.get('STORAGE_ENDPOINT') or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"),
