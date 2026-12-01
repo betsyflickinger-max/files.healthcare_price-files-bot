@@ -172,7 +172,11 @@ def mark_moved(dry=False):
                  Body=b"The bot moved to Backblaze. Publish the website through the bot's jobs, not straight to R2.\n")
 
 
-def publish(functions_dir, dry=False, log=print):
+def _say(*a):
+    print(*a, flush=True)   # Nov 30, 2026: unflushed lines never reached the job log when the step was cut off
+
+
+def publish(functions_dir, dry=False, log=_say):
     """Copy everything the Functions in functions_dir read. Raises on any failure (callers must not deploy)."""
     if not enabled():
         log("site_r2: the bot still uses R2 directly; nothing to copy")
@@ -213,12 +217,28 @@ def publish(functions_dir, dry=False, log=print):
             todo.append(k)
     stats = {"folders": len(folders), "files_named": len(files), "to_copy": len(todo), "pointers": sorted(pointers),
              "src_files": sum(len(got[("src", p)]) for p in folders)}
+    # Nov 30, 2026: every deploy and the half-hourly mirror sat in this copy for 45-60 minutes and printed nothing, so
+    # nobody could tell what it was copying or whether it moved. Say what is about to be copied (how many files and
+    # how much, by folder, and the biggest files) and report progress once a minute.
+    size_of = {k: sz for p in folders for k, (sz, _t) in got[("src", p)].items()}
+    by = {}
+    for k in todo:
+        top = "/".join(k.split("/")[:3]) + "/" if k.count("/") >= 3 else k.rsplit("/", 1)[0] + "/"
+        n, b_ = by.get(top, (0, 0)); by[top] = (n + 1, b_ + size_of.get(k, 0))
+    total = sum(size_of.get(k, 0) for k in todo)
+    log(f"site_r2: {len(todo):,} files to copy, {total / 1e9:.2f} GB where the size is known")
+    for top, (n, b_) in sorted(by.items(), key=lambda x: -x[1][1])[:12]:
+        log(f"site_r2:   {top}  {n:,} files, {b_ / 1e9:.2f} GB")
+    for k in sorted(todo, key=lambda k: -size_of.get(k, 0))[:5]:
+        log(f"site_r2:   biggest: {k}  {size_of.get(k, 0) / 1e6:,.0f} MB")
     if dry:
         stats["sample"] = todo[:10]
         stats["seconds"] = round(time.time() - t0)
         log(f"site_r2 (dry run): {stats}")
         return stats
     failed = []
+    done_n = done_b = 0
+    last = time.time()
     with ThreadPoolExecutor(32) as ex:
         futs = {ex.submit(_copy, k): k for k in todo}
         for f in as_completed(futs):
@@ -226,6 +246,11 @@ def publish(functions_dir, dry=False, log=print):
                 f.result()
             except Exception:
                 failed.append(futs[f])
+            done_n += 1; done_b += size_of.get(futs[f], 0)
+            if time.time() - last > 60:
+                last = time.time()
+                log(f"site_r2: {done_n:,} of {len(todo):,} files done ({done_b / 1e9:.2f} of {total / 1e9:.2f} GB), "
+                    f"{len(failed):,} failed so far, {round(time.time() - t0)} s")
     # Nov 13, 2026: R2 refuses writes to one file faster than about once a second ("Reduce your concurrent request rate
     # for the same object"), e.g. when the site mirror copies the same file at the same moment. One failed file out of
     # 3,213 stopped a whole procedure-pages publish. Try the failed ones again, one at a time, after a pause.
