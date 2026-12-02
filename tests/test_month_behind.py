@@ -68,7 +68,7 @@ def test_the_bots_reason_is_passed_through_as_written():
 
 def test_a_row_turned_off_in_the_network_list_says_so():
     m = man("aetna-pl-4xo", "2026-11-05_pl-4xo", detail="unchanged (same ETag)")
-    r = by(mb.rows([m], {"aetna-pl-4xo": "no"}, "2026-12-02"))["aetna-pl-4xo"]
+    r = by(mb.rows([m], {"aetna-pl-4xo": {"enabled": "no"}}, "2026-12-02"))["aetna-pl-4xo"]
     assert r["status"] == "turned off" and r["reason"].startswith("turned off in the network list")
     assert "unchanged (same ETag)" in r["reason"] and r["months_behind"] == 1
 
@@ -76,3 +76,20 @@ def test_a_row_turned_off_in_the_network_list_says_so():
 def test_january_counts_december_as_one_month_behind():
     r = by(mb.rows([man("dec", "2026-12-01_a")], {}, "2027-01-03"))["dec"]
     assert r["months_behind"] == 1 and r["month"] == "2027-01"
+
+
+def test_a_finished_file_with_no_date_anywhere_is_not_called_unread():
+    # Community Health Choice Ultra, Dec 2, 2026: read in 18 seconds, no date in the name, none recorded from inside
+    r = by(mb.rows([man("ultra", "p_price_transparency_inr_ultra_bronze", detail="read in 18s")], {}, "2026-12-02"))["ultra"]
+    assert (r["file"], r["file_month"], r["months_behind"]) == ("p_price_transparency_inr_ultra_bronze", "", None)
+    unread = by(mb.rows([man("new", "", status="failed")], {}, "2026-12-02"))["new"]
+    assert unread["file"] == "" and unread["months_behind"] is None
+
+
+def test_a_row_with_no_finished_read_uses_the_date_in_the_network_list_and_says_so():
+    # Aetna "(pl-1s7)", Dec 2, 2026: October tables are on the site, but this row's own first read is still running
+    m = man("pl-1s7", "", status="running", url_date="2026-11-05", detail="being read")
+    r = by(mb.rows([m], {"pl-1s7": {"enabled": "yes", "last_updated_on": "2026-10-05"}}, "2026-12-02"))["pl-1s7"]
+    assert (r["file_month"], r["months_behind"], r["newer_file"], r["file_note"]) == ("2026-10", 2, "2026-11-05", mb.LISTED)
+    bare = by(mb.rows([m], {"pl-1s7": {"enabled": "yes", "last_updated_on": ""}}, "2026-12-02"))["pl-1s7"]
+    assert bare["months_behind"] is None and bare["file_note"] == ""
