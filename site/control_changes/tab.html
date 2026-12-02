@@ -1,4 +1,4 @@
-<!-- Control center: "Changes" tab (Nov 2, 2026). Added by site/control_changes.py; data from insurers/change_ledger.py in R2 control/data/changes.json and changes_gone.json. Uses the .co styles from the Cash prices tab. -->
+<!-- Control center: "Changes" tab (Nov 2, 2026). Added by site/control_changes.py; data from insurers/change_ledger.py in R2 control/data/changes.json and changes_gone.json, and (Dec 2, 2026) insurers/month_behind.py in control/data/month_behind.json. Uses the .co styles from the Cash prices tab. -->
 <style>
 .co .chk{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;border:1px solid var(--color-bad);color:var(--color-bad);white-space:nowrap}
 .co .chg td.k{white-space:nowrap}
@@ -12,8 +12,15 @@
     <section class="sec" id="chg-top">
       <div><h2>Changes</h2>
         <p class="muted">Big changes in what insurers publish: networks that drop out of or appear in an insurer's file list, files that shrink or grow by a third, indexes that stop answering or change format. Checked every 6 hours from what the bot already reads; every other insurer's index is compared once a month. Nothing here is ever deleted. When something disappears, the site keeps the last good rates, and the insurer's public page is saved to the Wayback Machine that day.</p></div>
-      <nav class="cjump" aria-label="Sections"><a href="#chg-gone">Missing right now</a><a href="#chg-log">Every change</a><a href="#chg-method">How this works</a></nav>
+      <nav class="cjump" aria-label="Sections"><a href="#chg-late">A month behind</a><a href="#chg-gone">Missing right now</a><a href="#chg-log">Every change</a><a href="#chg-method">How this works</a></nav>
       <div class="ctiles" id="chg-tiles" data-source="changes"></div>
+    </section>
+
+    <section class="sec" id="chg-late">
+      <h3>DFW networks not on this month's file</h3>
+      <p class="cnote" id="chg-lnote">Every DFW network whose newest finished file is not from the current month, with the bot's own reason, furthest behind first. Rebuilt every 15 minutes from the bot's own records. A network being read still counts by its last finished file.</p>
+      <p class="cnote" id="chg-lcount"></p>
+      <div class="ccard"><div class="ctw"><table class="chg" id="chg-ltbl" data-source="month_behind"><thead><tr><th>Insurer</th><th>Network</th><th>File on the site</th><th>Behind</th><th>Bot status</th><th>Bot's reason</th><th>Last checked</th><th>File</th></tr></thead><tbody></tbody></table></div></div>
     </section>
 
     <section class="sec" id="chg-gone">
@@ -72,8 +79,34 @@
   }
   function tile(box, lab, big, sub) { const t = el('div', 'ctile'); t.appendChild(el('div', 'lab', lab)); t.appendChild(el('div', 'big', big)); t.appendChild(el('div', 'sub', sub)); box.appendChild(t); }
 
+  const mon = (m) => m ? new Date(m + '-15T12:00:00Z').toLocaleDateString('en-US', {month: 'short', year: 'numeric', timeZone: 'UTC'}) : '';
+  function drawLate() {   // Dec 2, 2026: DFW networks a month behind (insurers/month_behind.py)
+    const all = ok('month_behind'), tb = $('#chg-ltbl tbody'), note = $('#chg-lcount');
+    if (!all) { msg(tb, 8, dash.data('month_behind').status === 'loading' ? 'Loading…' : 'Nothing yet. The board status job fills this in every 15 minutes.'); return; }
+    const late = all.filter((r) => r.months_behind !== 0), first = all[0] || {};
+    note.textContent = fmtN(all.length - late.length) + ' of ' + fmtN(all.length) + ' DFW networks are on a ' + mon(first.month) + ' file; ' + fmtN(late.length) + ' are not.'
+      + (first.as_of ? ' Updated ' + new Date(first.as_of).toLocaleString('en-US', {timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short'}) + ' Central.' : '');
+    tb.textContent = '';
+    if (!late.length) { msg(tb, 8, 'None: every DFW network is on a ' + mon(first.month) + ' file.'); return; }
+    late.forEach((r) => {
+      const tr = el('tr', r.months_behind == null || r.months_behind > 1 ? 'big' : '');
+      tr.appendChild(el('td', '', r.insurer)); tr.appendChild(el('td', '', r.network));
+      const f = el('td', 'k', mon(r.file_month) || 'none yet');
+      if (r.inside_date && r.inside_date.slice(0, 7) !== r.file_month) f.appendChild(el('span', 'ren', 'says ' + r.inside_date + ' inside'));
+      tr.appendChild(f);
+      tr.appendChild(el('td', 'k', r.months_behind == null ? 'no file read yet' : r.months_behind + (r.months_behind === 1 ? ' month' : ' months')));
+      const st = el('td', 'k'); st.appendChild(el('span', r.status === 'failed' ? 'chk' : 'tag', r.status || '?'));
+      if (r.newer_file) st.appendChild(el('span', 'ren', 'newer file dated ' + r.newer_file)); tr.appendChild(st);
+      tr.appendChild(el('td', '', r.reason || ''));
+      tr.appendChild(el('td', 'k', (r.last_checked || '').slice(0, 10)));
+      const l = el('td'); if (/^https?:\/\//i.test(r.link || '')) { const a = el('a', '', 'file link'); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; l.appendChild(a); } tr.appendChild(l);
+      tb.appendChild(tr);
+    });
+  }
+
   function draw() {
     if (!S.built) return;
+    drawLate();
     const rows = ok('changes'), gone = ok('changes_gone');
     const st = dash.data('changes').status;
     const tiles = $('#chg-tiles'); tiles.textContent = '';
