@@ -200,16 +200,40 @@ def publish(job, out, new, res, rates, memb, extra_files, census_file, t0):
     return res
 
 
+def split_area(scope_file, pairs):
+    """Write one area's rows of each (source table, area table) pair, in a process of its own. Dec 2, 2026: when this
+    step ran inside the worker and was killed (Aetna's November Texas HMO files, 5.4 billion rows), the worker died
+    with it, the machine deleted itself and the 5 to 7 hour read was thrown away, four times. Now a killed split
+    leaves the worker and the finished read in place and is tried once more with a quarter of the memory on one
+    thread. Returns "" when the area's tables are written, else why not (the area is then reported failed with that
+    reason, and the other areas still get their tables)."""
+    why = ""
+    for low in (False, True):
+        p = subprocess.run([sys.executable, str(HERE / "bounded_db.py"), "copy-area", "1" if low else "0",
+                            str(DATA / "duckdb_spill"), str(scope_file)] + [str(x) for pair in pairs for x in pair],
+                           capture_output=True, text=True)
+        if p.returncode == 0:
+            return ""
+        last = " ".join((p.stderr or p.stdout or "").strip().splitlines()[-3:])[-300:]
+        killed = p.returncode in (-9, 137)
+        why = (f"splitting the finished table was {'killed (most likely out of memory)' if killed else 'stopped by an error'} "
+               f"(exit {p.returncode}{', second try with less memory' if low else ''}): {last or 'no message'}")
+        log(f"  ! split {'failed again' if low else 'failed, trying once more with less memory'} (exit {p.returncode}) {last[:200]}")
+        for _, dest in pairs:   # a half-written area table must not be uploaded
+            Path(dest).unlink(missing_ok=True)
+        shutil.rmtree(DATA / "duckdb_spill", ignore_errors=True)
+    return "the read itself finished, but " + why
+
+
 def split_publish(shared, new, res0, rates, memb, t0):
     """Oct 24, 2026 (Betsy OK'd): one read of a national file serves every area waiting for it. The read used the union
     of the areas' provider lists; here each area gets exactly the rows whose NPI is on its own list (the same rows a
     read with only that list writes: rates, membership and contract end dates all carry the NPI; code names are the
     same for every area). Returns {job id: result}."""
     out_res = {}
-    # Dec 2, 2026: a plain duckdb.connect() here could take 80% of the machine's memory on every core. Aetna's two
-    # November Texas HMO files (5.4 billion rows) were read four times and the worker was killed at this step each
-    # time; the machine then deleted itself and only "the machine reading this file stopped" was left.
-    con = bounded_db.connect(DATA / "duckdb_spill")
+    # Dec 2, 2026: each area's split runs in its own process with bounded memory (split_area, bounded_db.py). Before,
+    # it ran here on a plain duckdb.connect() (80% of the machine's memory, every core) and a kill took the worker,
+    # the machine and the finished read with it.
     ends, codes, cen = DATA / "ends" / f"{new}.parquet", DATA / "codes" / f"{new}.parquet", DATA / "census" / f"{new}.json"
     areas = [j["scope"] for j, _, _ in shared]
     for j, scope_file, out in shared:
@@ -218,12 +242,15 @@ def split_publish(shared, new, res0, rates, memb, t0):
             (d / sub).mkdir(parents=True, exist_ok=True)
         r_, m_ = d / "rates" / f"{new}.parquet", d / "membership" / f"{new}.parquet"
         log(f"[{j['id']}] shared read: writing {j['scope']}'s rows")   # so the log shows which step a machine died in
-        bounded_db.copy_area(con, rates, scope_file, r_)
-        bounded_db.copy_area(con, memb, scope_file, m_)
         extra = {}
         if ends.exists():
             extra["ends"] = d / "ends" / f"{new}.parquet"
-            bounded_db.copy_area(con, ends, scope_file, extra["ends"])
+        res = dict(res0, slot=j["slot"], url=j["url"], prev_table=j.get("prev_table", ""), shared_read=areas)
+        why = split_area(scope_file, [(rates, r_), (memb, m_)] + ([(ends, extra["ends"])] if "ends" in extra else []))
+        if why:   # this area is reported failed with the real reason; the worker, the read and the other areas carry on
+            out_res[j["id"]] = dict(res, ok=False, error=why)
+            log(f"[{j['id']}] shared read: {j['scope']} not written: {why[:200]}")
+            continue
         if codes.exists():
             extra["codes"] = d / "codes" / f"{new}.parquet"
             shutil.copy(codes, extra["codes"])
@@ -236,7 +263,6 @@ def split_publish(shared, new, res0, rates, memb, t0):
                 cf.write_text(json.dumps(c))
             except Exception:
                 cf = None
-        res = dict(res0, slot=j["slot"], url=j["url"], prev_table=j.get("prev_table", ""), shared_read=areas)
         try:
             out_res[j["id"]] = publish(j, out, new, res, r_, m_, extra, cf, t0)
         except Exception as e:
