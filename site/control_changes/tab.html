@@ -93,6 +93,7 @@
       tr.appendChild(el('td', '', r.insurer)); tr.appendChild(el('td', '', r.network));
       const f = el('td', 'k', mon(r.file_month) || (r.file ? 'date not given' : 'none yet'));
       if (r.inside_date && r.inside_date.slice(0, 7) !== r.file_month) f.appendChild(el('span', 'ren', 'says ' + r.inside_date + ' inside'));
+      if (r.file_note) f.appendChild(el('span', 'ren', r.file_note));
       tr.appendChild(f);
       tr.appendChild(el('td', 'k', r.months_behind == null ? (r.file ? 'not known: the file has no date' : 'no file read yet') : r.months_behind + (r.months_behind === 1 ? ' month' : ' months')));
       const st = el('td', 'k'); st.appendChild(el('span', r.status === 'failed' ? 'chk' : 'tag', r.status || '?'));
