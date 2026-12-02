@@ -29,6 +29,9 @@ import boto3
 import duckdb
 import requests
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bounded_db  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 PIPE, DATA = HERE / "pipeline", HERE / "data"
 E = {k: "".join(os.environ.get(k, "").split()) for k in
@@ -153,7 +156,7 @@ def one(job, shared=None):
 def publish(job, out, new, res, rates, memb, extra_files, census_file, t0):
     """Upload one area's tables (rates, membership, codes, ends, census) under `out` and move the area's previous table
     to history. The local files are removed once uploaded. (Split out of one() on Oct 24, 2026 for shared reads.)"""
-    con = duckdb.connect()
+    con = bounded_db.connect(DATA / "duckdb_spill")   # Dec 2, 2026: stays inside the machine's memory (see bounded_db.py)
     res["rows"] = con.execute(f"select count(*) from '{rates}'").fetchone()[0]
     res["roster_rows"] = con.execute(f"select count(*) from '{memb}'").fetchone()[0]
     meta = con.execute(f"select any_value(reporting_entity_name), any_value(last_updated_on) from '{memb}'").fetchone()
@@ -203,23 +206,24 @@ def split_publish(shared, new, res0, rates, memb, t0):
     read with only that list writes: rates, membership and contract end dates all carry the NPI; code names are the
     same for every area). Returns {job id: result}."""
     out_res = {}
-    con = duckdb.connect()
-    (DATA / "duckdb_spill").mkdir(parents=True, exist_ok=True)
-    con.execute(f"set temp_directory='{DATA / 'duckdb_spill'}'")
+    # Dec 2, 2026: a plain duckdb.connect() here could take 80% of the machine's memory on every core. Aetna's two
+    # November Texas HMO files (5.4 billion rows) were read four times and the worker was killed at this step each
+    # time; the machine then deleted itself and only "the machine reading this file stopped" was left.
+    con = bounded_db.connect(DATA / "duckdb_spill")
     ends, codes, cen = DATA / "ends" / f"{new}.parquet", DATA / "codes" / f"{new}.parquet", DATA / "census" / f"{new}.json"
     areas = [j["scope"] for j, _, _ in shared]
     for j, scope_file, out in shared:
         d = DATA / "split" / j["scope"]
         for sub in ("rates", "membership", "ends", "codes", "census"):
             (d / sub).mkdir(parents=True, exist_ok=True)
-        keep = f"(select distinct cast(npi as varchar) from '{scope_file}')"
         r_, m_ = d / "rates" / f"{new}.parquet", d / "membership" / f"{new}.parquet"
-        con.execute(f"copy (select * from '{rates}' where cast(npi as varchar) in {keep}) to '{r_}' (format parquet, compression zstd)")
-        con.execute(f"copy (select * from '{memb}' where cast(npi as varchar) in {keep}) to '{m_}' (format parquet, compression zstd)")
+        log(f"[{j['id']}] shared read: writing {j['scope']}'s rows")   # so the log shows which step a machine died in
+        bounded_db.copy_area(con, rates, scope_file, r_)
+        bounded_db.copy_area(con, memb, scope_file, m_)
         extra = {}
         if ends.exists():
             extra["ends"] = d / "ends" / f"{new}.parquet"
-            con.execute(f"copy (select * from '{ends}' where cast(npi as varchar) in {keep}) to '{extra['ends']}' (format parquet, compression zstd)")
+            bounded_db.copy_area(con, ends, scope_file, extra["ends"])
         if codes.exists():
             extra["codes"] = d / "codes" / f"{new}.parquet"
             shutil.copy(codes, extra["codes"])
