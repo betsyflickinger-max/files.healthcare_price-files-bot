@@ -473,7 +473,10 @@ git clone --depth 1 {REPO} /opt/bot
 cd /opt/bot/insurers/pipeline/mrfrows && go build -o mrfrows . && cd /opt/bot
 python3 -m venv /opt/venv && /opt/venv/bin/pip install -q -r insurers/requirements-worker.txt -r requirements.txt
 /opt/venv/bin/python insurers/worker.py
-# if the worker died before deleting the machine, delete it now
+RC=$?
+# if the worker died before deleting the machine: first add why to its log (Dec 2, 2026: an out-of-memory kill left
+# no trace), then delete it now
+[ "$RC" != "0" ] && timeout 120 /opt/venv/bin/python insurers/death_note.py "$RC"
 ID=$(curl -s http://169.254.169.254/metadata/v1/id)
 curl -s -X DELETE -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" https://api.digitalocean.com/v2/droplets/$ID
 """
