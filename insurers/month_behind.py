@@ -43,7 +43,8 @@ def months_between(old, new):
 
 
 def rows(manifest, enabled, today, as_of=""):
-    """One row per network. months_behind: 0 on this month's file, 1+ behind, None when no finished file has a date.
+    """One row per network. months_behind: 0 on this month's file, 1+ behind, None when the month is not known: either
+    no file has been read yet (file is ''), or the finished file has no date in its name or inside it.
     manifest: the bot's rows; enabled: {slot: 'yes'/'no'} from networks.csv; today: 'YYYY-MM-DD' (US Central)."""
     month, out = today[:7], []
     for m in manifest:
@@ -58,7 +59,7 @@ def rows(manifest, enabled, today, as_of=""):
             newer = m.get("url_date", "")
         off = enabled.get(m["slot"], "yes") != "yes"
         out.append(dict(
-            insurer=m.get("insurer", ""), network=m.get("network_label") or m["slot"], file_month=on,
+            insurer=m.get("insurer", ""), network=m.get("network_label") or m["slot"], file=m.get("table", ""), file_month=on,
             file_name_month=named if m.get("table") else "", inside_date=m.get("file_last_updated_on", "") if m.get("table") else "",
             months_behind=behind, status="turned off" if off else status, newer_file=newer,
             reason=(OFF + (f" (bot's last note: {detail})" if detail else "")) if off else detail,
@@ -82,7 +83,8 @@ def main():
     late = [r for r in out if r["months_behind"] != 0]
     print(f"DFW: {len(out) - len(late)} of {len(out)} networks are on a {out[0]['month']} file; {len(late)} are not")
     for r in late:
-        print(f"  {r['file_month'] or 'no file':8} {r['insurer']} | {r['network']} | {r['status']}"
+        when = r["file_month"] or ("no date" if r["file"] else "no file")
+        print(f"  {when:8} {r['insurer']} | {r['network']} | {r['status']}{'' if r['file_month'] else ' | file ' + repr(r['file'][:70]) + ' inside ' + repr(r['inside_date'])}"
               f"{' | newer file ' + r['newer_file'] if r['newer_file'] else ''} | {r['reason'][:140]}")
 
 

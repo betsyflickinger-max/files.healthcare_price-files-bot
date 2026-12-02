@@ -76,3 +76,11 @@ def test_a_row_turned_off_in_the_network_list_says_so():
 def test_january_counts_december_as_one_month_behind():
     r = by(mb.rows([man("dec", "2026-12-01_a")], {}, "2027-01-03"))["dec"]
     assert r["months_behind"] == 1 and r["month"] == "2027-01"
+
+
+def test_a_finished_file_with_no_date_anywhere_is_not_called_unread():
+    # Community Health Choice Ultra, Dec 2, 2026: read in 18 seconds, no date in the name, none recorded from inside
+    r = by(mb.rows([man("ultra", "p_price_transparency_inr_ultra_bronze", detail="read in 18s")], {}, "2026-12-02"))["ultra"]
+    assert (r["file"], r["file_month"], r["months_behind"]) == ("p_price_transparency_inr_ultra_bronze", "", None)
+    unread = by(mb.rows([man("new", "", status="failed")], {}, "2026-12-02"))["new"]
+    assert unread["file"] == "" and unread["months_behind"] is None
