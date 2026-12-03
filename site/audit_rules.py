@@ -14,7 +14,7 @@ What it checks (rule ids match the spec; Critical / Major / Review):
   C1  NPI fails the check digit                                                                                         Critical
   C4  a facility fee filed under an individual clinician                                                                Major
   D1  $0 / negative / filler-looking dollar amount not flagged                                                          Critical
-  D2  same dollar amount on 5+ featured procedures for one place and network, not labeled flat (match pilot: Aetna $3,682) Major
+  D2  same dollar amount on 5+ featured procedures for one place and network, not labeled flat (seen in a research check: Aetna $3,682) Major
   D3  hospital stay (DRG) dollar rate under $100 (a weight, not a price; code review A1)                                Critical
   D6  percent-of-charges above 100%                                                                                     Major
   E1  file date missing or unreadable (code review A12: old-data flag fails open)                                       Major

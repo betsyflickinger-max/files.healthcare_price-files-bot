@@ -47,7 +47,6 @@ const JOBS = [
   ['41 10 * * 1', 'file-check.yml'],
   ['23 9 7 * *', 'insurer-search.yml'],
   ['13 8 6 * *', 'web-search.yml', { retry_not_found: 'true' }],             // schedule meant all outstanding + retry
-  ['37 14 10 * *', 'match-pilot.yml'],
   ['40 9 12 * *', 'more-pages.yml'],
   ['33 14 12 * *', 'packages.yml'],
   ['23 14 1 2,3,8,9 *', 'nsa-idr.yml'],

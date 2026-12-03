@@ -95,7 +95,6 @@ To go back, set `"use"` to `"v1"` again. Both folders stay.
   `bot/fleet/hold_hospitals.txt` exists).
 - Steps: `site/hosp_rebuild.py` (estimate / start / status; `--offline` estimate needs no keys).
 - Setting: `site/hosp_rows.json` and `site/hosp_rows.py`, used by `site/orchestrate.py`, `site/hosp_area.py` and
-  the research analysis. (`site/geo_build.py`, `site/match_pilot.py` and `site/match_handcheck.py` still read
-  the old rows; the columns they read are identical in both.)
+  the research analysis. (`site/geo_build.py` still reads the old rows; the columns it reads are identical in both.)
 - Tests: `tests/test_hosp_rows_v2.py`. The old reader is frozen in `tests/fixtures/site_reader_nov11.py`; the tests check
   the live site's rows are byte-for-byte what it wrote before, and that the new columns match `bot/reader.py`.
