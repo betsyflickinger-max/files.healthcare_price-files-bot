@@ -68,7 +68,7 @@ def page_data(html):
 FEATURED = {"00811", "00812", "19120", "216", "22551", "27130", "27447", "29826", "29827", "29881", "29888", "42820", "43235", "43239", "43644", "43775", "45378", "45380", "45385", "45391", "460", "470", "473", "47562", "49505", "55250", "55700", "55866", "59400", "59510", "59610", "62322", "62323", "63030", "64483", "64721", "66821", "66984", "70450", "70551", "70553", "72110", "72148", "72193", "73721", "74177", "743", "75571", "76700", "76805", "76830", "77065", "77066", "77067", "80048", "80053", "80055", "80061", "80069", "80076", "81000", "81001", "81002", "81003", "84153", "84154", "84443", "85025", "85027", "85610", "85730", "88305", "90832", "90834", "90837", "90846", "90847", "90853", "93000", "93452", "95810", "97110", "99203", "99204", "99205", "99243", "99244", "99385", "99386"}
 TODAY = datetime.date.today()
 OLDKEY = {"austin": "AUS", "san-antonio": "SAT", "houston": "HOU", "el-paso": "ELP"}   # same market keys as build_prices.py
-# same rule as site/h2_build.py and site/match_pilot.py (Betsy, Oct 29: out-of-network is kept, labelled, never in-network)
+# same rule as site/h2_build.py (Betsy, Oct 29: out-of-network is kept, labelled, never in-network)
 OON_RE = re.compile(r'\bOON\b|out[\s-]*of[\s-]*network|\bnon[\s-]*par(ticipating)?\b', re.I)
 IN_NET = (0, 1, 4)   # product types counted as in-network: commercial, marketplace, not labelled (2 MA, 3 Medicaid, 5 out of network)
 MAX_BYTES = 7_000_000   # a control-center file must stay under 8 MB
