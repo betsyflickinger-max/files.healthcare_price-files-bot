@@ -80,7 +80,7 @@ NETWORKS = {"s7": "networks_s7.csv", "nc": "networks_nc.csv", "ct": "networks_ct
 REPO = "https://github.com/betsyflickinger-max/price-files-bot"
 FIELDS = ["slot", "insurer", "network_label", "machine_group", "url", "url_date", "table", "etag", "size",
           "file_last_updated_on", "rows", "status", "detail", "last_checked", "last_changed", "processed_on",
-          "run_id", "droplet_id", "launched_at", "fails", "problem", "next_url", "reader", "backfill"]
+          "run_id", "droplet_id", "launched_at", "fails", "problem", "next_url", "reader", "backfill", "recheck_etag"]
 # Reader version (Oct 13, 2026): tables read by an older reader lack the newly kept fields (insurer notes, bundled codes,
 # covered services, code version). When a machine slot is free, the bot re-reads those files, new files always first.
 READER = "2"
@@ -173,6 +173,19 @@ def peek(url):
             head = b""
     m = re.search(rb'"last_updated_on"\s*:\s*"([^"]*)"', head)
     return dict(etag=etag, size=size, file_last_updated_on=m.group(1).decode() if m else "")
+
+
+def older_copy_read(info, m):
+    """Dec 3, 2026: seven Molina DFW files were read on Dec 1 from a copy that said 2026-10-22 inside, although the
+    link had answered with the November file (2026-11-13 inside, changed Nov 25) since Nov 25 and still does: Molina's
+    server handed that one machine its older copy. The bot had already saved the new file's ETag, so every later check
+    said "unchanged (same ETag)" and the networks stayed on October's prices.
+    True when the file now says a NEWER date inside than the copy our table was read from. Tried once per version of
+    the file (recheck_etag), so a server that keeps handing out the older copy cannot cause read after read."""
+    now_says, ours = info.get("file_last_updated_on") or "", m.get("file_last_updated_on") or ""
+    iso = re.compile(r"\d{4}-\d{2}-\d{2}$")
+    return bool(info.get("etag") and iso.match(now_says) and iso.match(ours) and now_says > ours
+                and m.get("recheck_etag") != info["etag"])
 
 
 def stem_of(url):
@@ -392,6 +405,11 @@ def check_all(man, today, only, force=False):
         m["last_checked"] = today.isoformat()
         if same and force and only:  # --force with --only: re-read it anyway (e.g. to fill in newly kept fields)
             same = False
+        if same and why == "same ETag" and older_copy_read(info, m):
+            m.update(status="queued", next_url=url, recheck_etag=info["etag"], size=info["size"] or m.get("size", ""),
+                     detail=f"the insurer's file says {info['file_last_updated_on']} inside, but our table was read from a "
+                            f"copy that said {m['file_last_updated_on']}; reading it again")
+            continue
         if same and REREAD_OLD_TABLES and m.get("reader") != READER and m.get("table"):
             m.update(status="queued", next_url=url, backfill="1", etag=info["etag"] or m.get("etag", ""), size=info["size"] or m.get("size", ""),
                      detail=f"unchanged ({why}); re-reading when a machine is free to collect the newly kept fields")
@@ -399,6 +417,10 @@ def check_all(man, today, only, force=False):
         if same:
             m.update(etag=info["etag"] or m.get("etag", ""), size=info["size"] or m.get("size", ""),
                      url=url, url_date=url_date(url) or m.get("url_date", ""), detail=f"unchanged ({why})")
+            if why == "same ETag" and m.get("recheck_etag") == info["etag"] and older_copy_read(dict(info, etag="-"), m):
+                # read again once and the reader was handed the older copy again: say so, and wait for the next version
+                m["detail"] += (f"; the file says {info['file_last_updated_on']} inside, but the insurer's server gave "
+                                f"the reader a copy that says {m['file_last_updated_on']} twice")
             if m.get("last_changed") and (today - date.fromisoformat(m["last_changed"])).days > STALE_DAYS:
                 notes.append(("stale", m))
             continue
