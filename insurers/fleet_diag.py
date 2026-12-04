@@ -143,11 +143,17 @@ if "queue" in os.environ.get("BUILDS", "").split(","):
               j["id"].split("__", 1)[-1][:110], j.get("mem", 8), "re-read" if j.get("backfill") else "new",
               j.get("enqueued_at", ""), c.get("name", ""), c.get("claimed_at", ""))))
 
+# Dec 3, 2026: DFW's records sit at bot/insurers/ with no area folder, so "manifest:dfw" and "result:dfw:..." found
+# nothing. _pre() gives the right folder for every area.
+def _pre(sc):
+    return "bot/insurers/" if sc in ("dfw", "") else f"bot/insurers/{sc}/"
+
+
 # Oct 25: "manifest:<area>" prints that area's insurer manifest rows that are not processed (what a page build waits on)
 for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("manifest:")]:
     import csv as _csv, io as _io
     sc = x.split(":", 1)[1]
-    m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=f"bot/insurers/{sc}/manifest.csv")["Body"].read().decode())))
+    m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=_pre(sc) + "manifest.csv")["Body"].read().decode())))
     from collections import Counter as _C
     print(f"=== manifest {sc}: {len(m)} rows", dict(_C(r.get("status") for r in m)))
     for r in m:
@@ -190,14 +196,26 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("jo
 for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("result:")]:
     import csv as _csv, io as _io
     _, sc, part = x.split(":", 2)
-    m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=f"bot/insurers/{sc}/manifest.csv")["Body"].read().decode())))
+    m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=_pre(sc) + "manifest.csv")["Body"].read().decode())))
     for r in [r for r in m if part in r.get("slot", "")]:
         print(f"=== result {sc} {r['slot']}: status {r.get('status')}, fails {r.get('fails')}, run {r.get('run_id')}, launched {r.get('launched_at')}")
-        k = f"bot/insurers/{sc}/runs/{r.get('run_id')}/done/{r['slot']}.json"
+        k = f"{_pre(sc)}runs/{r.get('run_id')}/done/{r['slot']}.json"
         try:
             print("   ", json.dumps(json.loads(s3.get_object(Bucket=b, Key=k)["Body"].read()), indent=1)[:4000])
         except Exception as e:
             print(f"    no saved result at {k}: {type(e).__name__}")
+
+# Dec 3, 2026: "row:<area>:<part of slot>" prints the bot's whole record for that file (links without their ?signature),
+# so a finished file whose date looks wrong can be checked: which file, which table, when read, what the bot noted.
+for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("row:")]:
+    import csv as _csv, io as _io
+    _, sc, part = x.split(":", 2)
+    m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=_pre(sc) + "manifest.csv")["Body"].read().decode())))
+    for r in [r for r in m if part in r.get("slot", "")]:
+        print(f"=== row {sc} {r['slot']}")
+        for k, v in r.items():
+            if v:
+                print(f"    {k}: {v.split('?')[0][:200] if 'url' in k else v[:300]}")
 
 # Oct 30: "work:<slug>:<yyyymm>" counts a state page build's finished stage-B results (work/every-st/<slug>/v<yyyymm>/B/):
 # whole batches ("k.json") vs slices of a batch ("k_s.json"), with when they landed. A slice-only batch counts as 0 in
