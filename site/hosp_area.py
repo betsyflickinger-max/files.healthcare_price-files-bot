@@ -292,22 +292,36 @@ def run():
             busy += not finished
         O.log('h2:', len([a for a in areas if a in done]), 'of', len(areas), 'areas built;', busy, 'groups not finished' + (' (no machines rented: h2_free)' if os.environ.get('H2_FREE') == '1' else ''))
         if not busy: st['stage'] = 'publish'
-    if st['stage'] == 'done' and not st.get('names_fixed'): st['stage'] = 'publish'
+    done = {k.rsplit('/', 1)[1][:-5]: k for k in O.ls(SP + 'h2/')}
+    # Dec 4, 2026: a Texas page whose publish failed (or timed out) is tried again on later runs, up to PUBLISH_TRIES in all.
+    # Before this, a failed area was recorded once and never retried, and one page that hit the 1-hour timeout (Abilene,
+    # Nov 30) raised out of the loop and ended the whole run, so the areas after it were never published.
+    tries = st.setdefault('publish_tries', {})
+    def retry_due(a):
+        return str(st['published'].get(a, '')).startswith('failed') and tries.get(a, 1) < PUBLISH_TRIES
+    if st['stage'] == 'done' and any(retry_due(a) for a in st['areas'] if a in done):
+        st['stage'] = 'publish'
     if st['stage'] == 'publish':
         if not st.get('names_fixed'):   # Oct 13: pages published before the name fix go out again
             st['published'], st['names_fixed'] = {}, True
-        done = {k.rsplit('/', 1)[1][:-5]: k for k in O.ls(SP + 'h2/')}
         t0 = time.time()
         for a in st['areas']:
+            if a in done and retry_due(a):
+                tries[a] = tries.get(a, 1) + 1; st['published'].pop(a, None)
+                O.log(a, 'publish failed before: trying again (try', tries[a], 'of', PUBLISH_TRIES, ')')
             if a in st['published'] or a not in done: continue
             if time.time() - t0 > 3 * 3600: break   # the rest go on the next run
             fix_names(O, st['plan_prefix'][a] if 'plan_prefix' in st else O.getj(SP + 'areas.json', {})[a]['prefix'])
-            r = subprocess.run([sys.executable, f'{HERE}/city_page.py', a, '--deploy', '--out', f'/tmp/city-{a}'],
-                               capture_output=True, text=True, timeout=3600)
-            print(r.stdout[-1200:], r.stderr[-1200:], flush=True)
-            st['published'][a] = 'live with hospitals' if r.returncode == 0 else 'failed: kept the page without hospitals'
+            try:
+                r = subprocess.run([sys.executable, f'{HERE}/city_page.py', a, '--deploy', '--out', f'/tmp/city-{a}'],
+                                   capture_output=True, text=True, timeout=3600)
+                rc = r.returncode
+                print(r.stdout[-1200:], r.stderr[-1200:], flush=True)
+            except subprocess.TimeoutExpired:
+                rc = 1; print(a, 'publish timed out after 3600 seconds', flush=True)
+            st['published'][a] = 'live with hospitals' if rc == 0 else 'failed: kept the page without hospitals'
             O.putj(SP + 'state.json', st)
-        if all(a in st['published'] for a in st['areas'] if a in done):
+        if all(a in st['published'] for a in st['areas'] if a in done) and not any(retry_due(a) for a in st['areas'] if a in done):
             st['stage'] = 'done'
             O.log('published:', st['published'])
     O.putj(SP + 'state.json', st)
