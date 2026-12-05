@@ -110,7 +110,7 @@ def move(src, dst):
     s3.delete_object(Bucket=B, Key=src)
 
 
-def one(job, shared=None):
+def one(job, shared=None, done=None):
     """Read one insurer file. shared (Oct 24, 2026): [(job, scope file, out prefix)] for every area this read serves;
     the extractor then runs once with all their providers and split_publish() writes each area's own tables."""
     t0 = time.time()
@@ -150,7 +150,7 @@ def one(job, shared=None):
     if not shared:
         return publish(job, OUT, new, res, rates, memb, {s: DATA / s / f"{new}.parquet" for s in ("codes", "ends")},
                        DATA / "census" / f"{new}.json", t0)
-    return split_publish(shared, new, res, rates, memb, t0)
+    return split_publish(shared, new, res, rates, memb, t0, done)
 
 
 def publish(job, out, new, res, rates, memb, extra_files, census_file, t0):
@@ -225,12 +225,23 @@ def split_area(scope_file, pairs):
     return "the read itself finished, but " + why
 
 
-def split_publish(shared, new, res0, rates, memb, t0):
+def split_publish(shared, new, res0, rates, memb, t0, done=None):
     """Oct 24, 2026 (Betsy OK'd): one read of a national file serves every area waiting for it. The read used the union
     of the areas' provider lists; here each area gets exactly the rows whose NPI is on its own list (the same rows a
     read with only that list writes: rates, membership and contract end dates all carry the NPI; code names are the
-    same for every area). Returns {job id: result}."""
+    same for every area). Returns {job id: result}.
+    Dec 5, 2026: done(job, result) is called as soon as each area's tables are uploaded (or have failed), so the area
+    is recorded right then. Before, every area's result waited for the last area. Cigna's December Open Access Plus
+    and Pathwell files took 25 hours to read and 3 to 9 hours per area to split; DFW's tables were uploaded at hour 29,
+    but the bot deletes a machine with no result after 48 hours, so DFW was counted failed and read again, twice."""
     out_res = {}
+
+    def tell(j):
+        if done:
+            try:
+                done(j, out_res[j["id"]])
+            except Exception as e:   # not recorded now: the worker records it after the last area, as before
+                log(f"[{j['id']}] could not record {j['scope']}'s result yet ({type(e).__name__}); will try again at the end")
     # Dec 2, 2026: each area's split runs in its own process with bounded memory (split_area, bounded_db.py). Before,
     # it ran here on a plain duckdb.connect() (80% of the machine's memory, every core) and a kill took the worker,
     # the machine and the finished read with it.
@@ -250,6 +261,7 @@ def split_publish(shared, new, res0, rates, memb, t0):
         if why:   # this area is reported failed with the real reason; the worker, the read and the other areas carry on
             out_res[j["id"]] = dict(res, ok=False, error=why)
             log(f"[{j['id']}] shared read: {j['scope']} not written: {why[:200]}")
+            tell(j)
             continue
         if codes.exists():
             extra["codes"] = d / "codes" / f"{new}.parquet"
@@ -268,6 +280,7 @@ def split_publish(shared, new, res0, rates, memb, t0):
         except Exception as e:
             out_res[j["id"]] = dict(res, ok=False, error=f"{type(e).__name__}: {str(e)[:400]}")
         log(f"[{j['id']}] shared read: {out_res[j['id']].get('rows', '')} rows for {j['scope']}")
+        tell(j)
     for f in (rates, memb, ends, codes, cen):
         f.unlink(missing_ok=True)
     return out_res
@@ -498,12 +511,26 @@ def queue_main():
                         and fleet.claim(s3, B, jid2, who)):
                     sibs.append(j2)
         mine = [job] + sibs
+        # Dec 5, 2026: areas of a shared read are recorded one by one (see split_publish). reported = job ids already
+        # recorded; progress["at"] = when the last area finished, sent with the heartbeat so the bot's 48-hour "no
+        # result" rule counts from the last finished area, not from the start of a read that is still delivering.
+        reported, progress = set(), {"at": ""}
 
-        def beat(jids=tuple(j["id"] for j in mine), st=stop, at=claimed_at):
+        def area_done(j, r, rep=reported, prog=progress):
+            r.update(finished_at=fleet.iso(), machine=who["name"])
+            s3.put_object(Bucket=B, Key=j["done_key"], Body=json.dumps(r).encode())
+            rep.add(j["id"])   # before finish(), so the heartbeat stops for it first
+            fleet.finish(s3, B, j["id"])
+            prog["at"] = fleet.iso()
+            log(f"[{j['id']}] {'ok' if r['ok'] else 'FAILED'} {r.get('rows', '')} rows {r.get('error', '')[:200]}")
+
+        def beat(jids=tuple(j["id"] for j in mine), st=stop, at=claimed_at, rep=reported, prog=progress):
             while not st.wait(fleet.HEARTBEAT_SECS):
                 for jid in jids:
+                    if jid in rep:
+                        continue
                     try:
-                        fleet.heartbeat(s3, B, jid, who, at)
+                        fleet.heartbeat(s3, B, jid, who, at, prog["at"])
                     except Exception as e:
                         print("heartbeat failed:", e, flush=True)
         threading.Thread(target=beat, daemon=True).start()
@@ -527,7 +554,7 @@ def queue_main():
                     files = ", ".join(f"'{DATA / ('scope_' + j['scope'] + '.parquet')}'" for j in mine)
                     duckdb.execute(f"copy (select distinct cast(npi as varchar) as npi from read_parquet([{files}])) "
                                    f"to '{SCOPE_FILE}' (format parquet)")
-                    res = one(job, [(j, DATA / f"scope_{j['scope']}.parquet", j["out_prefix"]) for j in mine])
+                    res = one(job, [(j, DATA / f"scope_{j['scope']}.parquet", j["out_prefix"]) for j in mine], area_done)
                     if isinstance(res, dict) and "slot" in res:   # the read itself failed
                         # don't count one failure against every area: the others go back in line to be read on their own
                         for j in sibs:
@@ -540,11 +567,17 @@ def queue_main():
             res = dict(slot=job["slot"], url=job["url"], ok=False, error=f"{type(e).__name__}: {str(e)[:400]}",
                        kind=job.get("kind", "insurer"), state=job.get("state", ""), ccns=job.get("ccns", []))
             for j in sibs:
-                fleet.release(s3, B, j["id"])
+                if j["id"] not in reported:
+                    fleet.release(s3, B, j["id"])
             mine, sibs = [job], []
         stop.set()
+        done_n += len(reported)
+        if job["id"] in reported and not sibs:   # its own tables were recorded before a later area's step stopped
+            continue
         if sibs:   # one result per area
             for j in mine:
+                if j["id"] in reported:
+                    continue
                 r = res.get(j["id"]) or dict(slot=j["slot"], url=j["url"], ok=False, error="shared read gave no result")
                 r.update(finished_at=fleet.iso(), machine=who["name"])
                 s3.put_object(Bucket=B, Key=j["done_key"], Body=json.dumps(r).encode())

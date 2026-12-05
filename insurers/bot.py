@@ -258,7 +258,7 @@ def collect(s3, b, man, now, dry):
                 if not c:
                     m["detail"] = "in the machine queue, waiting for a free machine"
                     continue
-                if fleet.age_mins(c.get("claimed_at", "")) / 60 <= STUCK_HOURS:
+                if fleet.age_mins(fleet.stuck_from(c)) / 60 <= STUCK_HOURS:   # Dec 5: from the last area a shared read delivered
                     m["detail"] = f"being read on {c.get('name')} since {c.get('claimed_at', '')[:16].replace('T', ' ')} UTC"
                     continue
                 if not dry:  # a machine stuck on one file: return it and take the file out of line

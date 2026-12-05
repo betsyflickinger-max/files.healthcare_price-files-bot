@@ -177,9 +177,20 @@ def claim(s3, b, jid, me):
                        lambda c: str(c.get("droplet_id")) == str(me.get("droplet_id")) and c.get("name") == me.get("name"))
 
 
-def heartbeat(s3, b, jid, me, claimed_at):
-    s3.put_object(Bucket=b, Key=C + jid + ".json",
-                  Body=json.dumps(dict(me, claimed_at=claimed_at, heartbeat=iso())).encode())
+def heartbeat(s3, b, jid, me, claimed_at, progress_at=""):
+    """progress_at (Dec 5, 2026): when this machine last finished an area of the shared read this job belongs to."""
+    c = dict(me, claimed_at=claimed_at, heartbeat=iso())
+    if progress_at:
+        c["progress_at"] = progress_at
+    s3.put_object(Bucket=b, Key=C + jid + ".json", Body=json.dumps(c).encode())
+
+
+def stuck_from(claim):
+    """The time the bot's "no result in 48 hours" rule counts from: the start of the read, or, for a shared read that
+    has already delivered an area's tables, the last time it delivered one. Dec 5, 2026: a six-area read of Cigna's
+    December file took 25 hours to read and up to 9 hours per area to split, so it was deleted at hour 48 while still
+    delivering."""
+    return max(claim.get("progress_at") or "", claim.get("claimed_at") or "")
 
 
 def finish(s3, b, jid):
