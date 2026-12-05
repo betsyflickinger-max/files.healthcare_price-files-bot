@@ -1,7 +1,7 @@
 """Dec 5, 2026: one read of a national file serves up to six areas, and the areas' tables are written one after
 another. Every area's result used to be recorded only after the last area. Cigna's December Open Access Plus and
 Pathwell files took 25 hours to read and 3 to 9 hours per area to split: DFW's tables were uploaded at hour 29, but
-the bot deletes a machine that has given no result for 48 hours, so DFW was counted failed and read again, twice.
+the bot deletes a machine that has given no result for 48 hours, so DFW was counted failed and queued for another read.
 Now each area is recorded as soon as its tables are uploaded, and the 48 hours count from the last area delivered."""
 import json
 import os

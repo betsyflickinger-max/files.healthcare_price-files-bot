@@ -233,7 +233,8 @@ def split_publish(shared, new, res0, rates, memb, t0, done=None):
     Dec 5, 2026: done(job, result) is called as soon as each area's tables are uploaded (or have failed), so the area
     is recorded right then. Before, every area's result waited for the last area. Cigna's December Open Access Plus
     and Pathwell files took 25 hours to read and 3 to 9 hours per area to split; DFW's tables were uploaded at hour 29,
-    but the bot deletes a machine with no result after 48 hours, so DFW was counted failed and read again, twice."""
+    but the bot deletes a machine with no result after 48 hours, so DFW was counted failed and the file went back
+    in line for another full read."""
     out_res = {}
 
     def tell(j):
