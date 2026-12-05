@@ -79,3 +79,22 @@ def test_keeps_the_file_we_have_when_it_is_already_the_newest(monkeypatch):
     have = link("ALICSI", "2026-11-05", "pl-sk-tr25")
     r = find_links.aetna_same_plans(have)
     assert r["found"] and r["url"] == have and "nothing newer" in r["how"]
+
+
+def test_december_test_pair_rows_are_new_pinned_and_on_32gb():
+    """Dec 5, 2026 (Betsy: "do it"): Aetna split November's pl-sk file, our "(pl-1s7)" network, into December's pl-4s
+    and pl-jp. Both halves are read once, on 32 GB machines, to see whether they hold the same prices. Each row must
+    start as a network with no table (so it is read once), name its own dated file, and never share a table name."""
+    import csv
+    rows = [r for r in csv.DictReader(open(ROOT / "insurers" / "networks.csv")) if r["slot"].startswith("aetna-2026-12-half-")]
+    assert sorted(r["slot"] for r in rows) == ["aetna-2026-12-half-pl-4s-tr25-aetna-life-insurance-company",
+                                                "aetna-2026-12-half-pl-jp-tr25-aetna-life-insurance-company"]
+    for r in rows:
+        pl = r["slot"].split("-half-")[1].split("-tr25")[0]
+        name = f"2026-12-05_{pl}-tr25_Aetna-Life-Insurance-Company.json.gz"
+        assert r["current_url"].endswith("/ALICSI/2026-12-05/inNetworkRates/" + name)
+        assert r["finder"] == "aetna_plans" and r["finder_arg"] == "2026-12-05|" + name
+        assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
+        assert f"({pl})" in r["network_label"] and r["network_label"].startswith("Aetna Choice POS II")
+    every = list(csv.DictReader(open(ROOT / "insurers" / "networks.csv")))
+    assert len({r["slot"] for r in every}) == len(every)
