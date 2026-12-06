@@ -293,21 +293,35 @@ def run():
         O.log('h2:', len([a for a in areas if a in done]), 'of', len(areas), 'areas built;', busy, 'groups not finished' + (' (no machines rented: h2_free)' if os.environ.get('H2_FREE') == '1' else ''))
         if not busy: st['stage'] = 'publish'
     if st['stage'] == 'done' and not st.get('names_fixed'): st['stage'] = 'publish'
+    if st['stage'] == 'done' and any(str(v).startswith('failed') and st.get('publish_tries', {}).get(a, 1) < PUBLISH_TRIES
+                                     for a, v in st.get('published', {}).items()):
+        st['stage'] = 'publish'   # Dec 5, 2026: a failed Texas page left in 'done' gets its next try
     if st['stage'] == 'publish':
         if not st.get('names_fixed'):   # Oct 13: pages published before the name fix go out again
             st['published'], st['names_fixed'] = {}, True
         done = {k.rsplit('/', 1)[1][:-5]: k for k in O.ls(SP + 'h2/')}
+        tries, errs = st.setdefault('publish_tries', {}), st.setdefault('publish_errors', {})
         t0 = time.time()
         for a in st['areas']:
-            if a in st['published'] or a not in done: continue
+            if a not in done: continue
+            if a in st['published']:   # Dec 5, 2026: a failed publish is tried again, up to PUBLISH_TRIES in all (Wichita Falls was never retried)
+                if not str(st['published'][a]).startswith('failed') or tries.get(a, 1) >= PUBLISH_TRIES: continue
+                tries[a] = tries.get(a, 1) + 1; st['published'].pop(a, None)
+                O.log(a, 'publish failed before: trying again (try', tries[a], 'of', PUBLISH_TRIES, ')')
             if time.time() - t0 > 3 * 3600: break   # the rest go on the next run
             fix_names(O, st['plan_prefix'][a] if 'plan_prefix' in st else O.getj(SP + 'areas.json', {})[a]['prefix'])
             r = subprocess.run([sys.executable, f'{HERE}/city_page.py', a, '--deploy', '--out', f'/tmp/city-{a}'],
                                capture_output=True, text=True, timeout=3600)
             print(r.stdout[-1200:], r.stderr[-1200:], flush=True)
-            st['published'][a] = 'live with hospitals' if r.returncode == 0 else 'failed: kept the page without hospitals'
+            if r.returncode == 0:
+                st['published'][a] = 'live with hospitals'; errs.pop(a, None)
+            else:   # Dec 5, 2026: keep the end of the publish output in state.json, so the reason survives if the run log is lost
+                st['published'][a] = f'failed: page not published (try {tries.get(a, 1)} of {PUBLISH_TRIES})'
+                errs[a] = ((r.stdout or '')[-1500:] + '\n' + (r.stderr or '')[-1500:])
             O.putj(SP + 'state.json', st)
-        if all(a in st['published'] for a in st['areas'] if a in done):
+        pending = [a for a in st['areas'] if a in done and (a not in st['published'] or (
+            str(st['published'][a]).startswith('failed') and tries.get(a, 1) < PUBLISH_TRIES))]
+        if not pending:
             st['stage'] = 'done'
             O.log('published:', st['published'])
     O.putj(SP + 'state.json', st)
