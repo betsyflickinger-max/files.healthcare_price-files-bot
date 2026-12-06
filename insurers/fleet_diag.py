@@ -59,7 +59,7 @@ for did, name, created in droplets.mine():
     except Exception as e:
         print("  no log:", e)
 
-for bid in [x for x in os.environ.get("BUILDS", "").split(",") if x and not x.startswith(("tables:", "logs:", "ctl:", "queue", "manifest:"))]:   # e.g. stn5-2026-10: a page build's saved state
+for bid in [x for x in os.environ.get("BUILDS", "").split(",") if x and not x.startswith(("tables:", "logs:", "ctl:", "queue", "manifest:", "fails:"))]:   # e.g. stn5-2026-10: a page build's saved state
     try:
         st = json.loads(s3.get_object(Bucket=b, Key=f"site/builds/{bid}/state.json")["Body"].read())
         print(f"=== build {bid}: stage {st.get('stage')}, machines {st.get('machines')}")
@@ -159,6 +159,36 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("ma
     for r in m:
         if r.get("status") in ("running", "queued"):
             print("  ", {k: (v[:120] if isinstance(v, str) else v) for k, v in r.items() if v})
+
+# Dec 6, 2026: "fails:<area>" prints why that area's files are failed or not started: one line per insurer and cause
+# (numbers and file names in the bot's note are folded together), with how many files, and one example. Read-only.
+for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("fails:")]:
+    import csv as _csv, io as _io, re as _re
+    from collections import Counter as _C, defaultdict as _D
+    sc = x.split(":", 1)[1]
+    try:
+        m = list(_csv.DictReader(_io.StringIO(s3.get_object(Bucket=b, Key=_pre(sc) + "manifest.csv")["Body"].read().decode())))
+    except Exception as e:
+        print(f"=== fails {sc}: no manifest ({type(e).__name__})")
+        continue
+    print(f"=== fails {sc}: {len(m)} rows", dict(_C(r.get("status") for r in m)))
+    groups, eg = _D(list), {}
+    for r in m:
+        if r.get("status") in ("processed", "running", "queued"):
+            continue
+        d = (r.get("detail") or "").strip(" |") or "(no note)"
+        k = _re.sub(r"https?://\S+", "<link>", d)
+        k = _re.sub(r"upfront-[\w-]+", "<machine>", k)
+        k = _re.sub(r"\d[\d,.:TZ-]*", "#", k)[:170]
+        key = (r.get("status", ""), r.get("insurer", ""), k)
+        groups[key].append(r)
+        eg.setdefault(key, r)
+    for key, rs in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+        e = eg[key]
+        host = _re.sub(r"^https?://([^/]+)/.*$", r"\1", e.get("url", ""))
+        print(f"  F\t{sc}\t{len(rs)}\t{key[0]}\t{key[1]}\tfails {dict(_C(r.get('fails') or '0' for r in rs))}\ttable {sum(1 for r in rs if r.get('table'))}"
+              f"\tgroup {dict(_C(r.get('machine_group') for r in rs))}\tlaunched {min((r.get('launched_at') or '9')[:10] for r in rs)}..{max((r.get('launched_at') or '')[:10] for r in rs)}"
+              f"\thost {host}\t{key[2]}\tEX: {(e.get('network_label') or e.get('slot'))[:70]} :: {_re.sub(r"[?]\S+", "", (e.get('detail') or ''))[:420]}")
 
 # Oct 29, 2026: "fleetlogs:<start of machine name>" prints the logs of queue machines that are already gone (newest 4),
 # plus any page build below its machine floor (queue machines step aside for those), so a machine that deleted itself
