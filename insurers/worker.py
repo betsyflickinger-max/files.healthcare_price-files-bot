@@ -16,6 +16,7 @@ For each file:
 import csv
 import io
 import json
+import re
 import shutil
 import os
 import subprocess
@@ -110,6 +111,15 @@ def move(src, dst):
     s3.delete_object(Bucket=B, Key=src)
 
 
+def header_date(out):
+    """The file's own last_updated_on, from the reader's first line ("<insurer> | <network> | updated 2026-08-13").
+    Dec 6, 2026: the date used to come only from the finished tables. Community Health Choice's three Ultra files hold
+    no DFW provider, so their tables are empty and no date was saved. Their link gives no ETag, so the bot's only
+    "unchanged" test is the date inside the file: with none saved it queued all three again at every day's check."""
+    m = re.search(r"\| updated (\d{4}-\d{2}-\d{2})[ \t]*$", out or "", re.M)
+    return m.group(1) if m else ""
+
+
 def one(job, shared=None, done=None):
     """Read one insurer file. shared (Oct 24, 2026): [(job, scope file, out prefix)] for every area this read serves;
     the extractor then runs once with all their providers and split_publish() writes each area's own tables."""
@@ -133,6 +143,7 @@ def one(job, shared=None, done=None):
                         "--scope", str(SCOPE_FILE)] + extra, cwd=PIPE, capture_output=True, text=True)
     if src != url:
         Path(src).unlink(missing_ok=True)
+    res["file_last_updated_on"] = header_date(p.stdout)   # publish() prefers the date saved in the tables
     tail = (p.stdout + p.stderr).strip().splitlines()[-6:]
     if p.returncode != 0:  # record why: the program's own error, plus any out-of-memory kill
         err = p.stderr.strip().splitlines()[-12:]
@@ -160,7 +171,8 @@ def publish(job, out, new, res, rates, memb, extra_files, census_file, t0):
     res["rows"] = con.execute(f"select count(*) from '{rates}'").fetchone()[0]
     res["roster_rows"] = con.execute(f"select count(*) from '{memb}'").fetchone()[0]
     meta = con.execute(f"select any_value(reporting_entity_name), any_value(last_updated_on) from '{memb}'").fetchone()
-    res["reporting_entity_name"], res["file_last_updated_on"] = meta[0] or "", meta[1] or ""
+    # Dec 6, 2026: a file with no rows for this area has empty tables, so no date in them: keep the reader's (header_date)
+    res["reporting_entity_name"], res["file_last_updated_on"] = meta[0] or "", meta[1] or res.get("file_last_updated_on", "")
     put(rates, f"{out}rates/{new}.parquet")
     put(memb, f"{out}membership/{new}.parquet")
     rates.unlink(); memb.unlink()
