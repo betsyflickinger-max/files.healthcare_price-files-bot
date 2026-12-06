@@ -1,0 +1,828 @@
+{
+ "generated_at": "2026-12-06T17:22:26+00:00",
+ "insurers_tx": {
+  "networks": 107,
+  "active": 60,
+  "status": {
+   "running": 6,
+   "failed": 10,
+   "processed": 44
+  },
+  "not_done": [
+   {
+    "network": "Aetna Choice POS II: 253 employers (pl-4s)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-12-06T06:58:52Z",
+    "detail": "being read on upfront-fleet-32g-20261203-0009-01 since 2026-12-06 08:06 UTC"
+   },
+   {
+    "network": "Aetna Choice POS II: 213 employers (pl-jp)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-12-06T06:58:52Z",
+    "detail": "being read on upfront-fleet-32g-20261206-0435-01 since 2026-12-06 09:40 UTC"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-1s7)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-11-30T18:59:49Z",
+    "detail": "being read on upfront-fleet-16g-20261203-0124-01 since 2026-12-05 10:36 UTC"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-11-30T18:59:49Z",
+    "detail": "being read on upfront-fleet-16g-20261204-0716-01 since 2026-12-06 11:13 UTC"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-11-30T18:59:49Z",
+    "detail": "being read on upfront-fleet-16g-20261203-1719-01 since 2026-12-05 21:46 UTC"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-vk)",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-11-30T18:59:49Z",
+    "detail": "Aetna renames its files every month and no file matches well enough (closest: 100 of 197 plans); keeping the last good t"
+   },
+   {
+    "network": "Cigna Open Access Plus",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-11-30T18:59:49Z",
+    "detail": "being read on upfront-fleet-32g-20261203-1320-01 since 2026-12-05 12:27 UTC"
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:53:41Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Moda Select Texas marketplace (standard plans)",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:04:58Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   },
+   {
+    "network": "Moda Select Texas (direct plans)",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:04:58Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   },
+   {
+    "network": "Moda Select Texas marketplace",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:04:58Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   }
+  ]
+ },
+ "insurers_dfw": {
+  "networks": 107,
+  "active": 60,
+  "status": {
+   "processed": 47,
+   "running": 2,
+   "failed": 11
+  },
+  "not_done": [
+   {
+    "network": "Aetna Choice POS II: 213 employers (pl-jp)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-12-06T06:52:44Z",
+    "detail": "being read on upfront-fleet-32g-20261206-0435-01 since 2026-12-06 09:40 UTC"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "failed",
+    "fails": "2",
+    "launched_at": "2026-12-04T06:55:09Z",
+    "detail": "Aetna renames its files every month and no file matches well enough (closest: 59 of 118 plans); keeping the last good ta"
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "failed",
+    "fails": "2",
+    "launched_at": "2026-12-04T06:55:09Z",
+    "detail": "Aetna renames its files every month and no file matches well enough (closest: 107 of 207 plans); keeping the last good t"
+   },
+   {
+    "network": "Cigna Open Access Plus",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-03T10:36:33Z",
+    "detail": "being read on upfront-fleet-32g-20261203-1320-01 since 2026-12-05 12:27 UTC"
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-11-18T00:51:37Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Moda Select Texas marketplace (standard plans)",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:01:22Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   },
+   {
+    "network": "Moda Select Texas (direct plans)",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:01:22Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   },
+   {
+    "network": "Moda Select Texas marketplace",
+    "status": "failed",
+    "fails": "1",
+    "launched_at": "2026-12-03T01:01:22Z",
+    "detail": "could not check the file: HTTPError: 404 Client Error: Not Found for url: https://mrf.modahealth.com/mrf/Moda/InNetwork/"
+   }
+  ]
+ },
+ "insurer_hold": false,
+ "insurer_scopes": {
+  "ar": {
+   "active": 16,
+   "processed": 6,
+   "status": {
+    "failed": 10,
+    "processed": 6
+   }
+  },
+  "az": {
+   "active": 23,
+   "processed": 8,
+   "status": {
+    "failed": 15,
+    "processed": 8
+   }
+  },
+  "b1": {
+   "active": 622,
+   "processed": 379,
+   "status": {
+    "failed": 227,
+    "processed": 379,
+    "new": 15,
+    "running": 1
+   }
+  },
+  "b4": {
+   "active": 540,
+   "processed": 509,
+   "status": {
+    "failed": 31,
+    "processed": 509
+   }
+  },
+  "c1": {
+   "active": 284,
+   "processed": 14,
+   "status": {
+    "failed": 74,
+    "new": 190,
+    "running": 6,
+    "processed": 14
+   }
+  },
+  "c2": {
+   "active": 3648,
+   "processed": 286,
+   "status": {
+    "failed": 27,
+    "processed": 286,
+    "new": 44,
+    "running": 3291
+   }
+  },
+  "c3": {
+   "active": 4037,
+   "processed": 2148,
+   "status": {
+    "failed": 1797,
+    "processed": 2148,
+    "new": 91,
+    "running": 1
+   }
+  },
+  "ct": {
+   "active": 1053,
+   "processed": 1034,
+   "status": {
+    "processed": 1034,
+    "running": 4,
+    "new": 12,
+    "failed": 3
+   }
+  },
+  "il": {
+   "active": 23,
+   "processed": 16,
+   "status": {
+    "running": 4,
+    "processed": 16,
+    "failed": 3
+   }
+  },
+  "la": {
+   "active": 27,
+   "processed": 19,
+   "status": {
+    "failed": 8,
+    "processed": 19
+   }
+  },
+  "n5": {
+   "active": 382,
+   "processed": 347,
+   "status": {
+    "running": 4,
+    "failed": 15,
+    "processed": 347,
+    "new": 16
+   }
+  },
+  "nc": {
+   "active": 75,
+   "processed": 67,
+   "status": {
+    "running": 5,
+    "failed": 3,
+    "processed": 67
+   }
+  },
+  "nyhf": {
+   "active": 9262,
+   "processed": 9127,
+   "status": {
+    "processed": 9127,
+    "running": 72,
+    "failed": 43,
+    "new": 20
+   }
+  },
+  "s7": {
+   "active": 479,
+   "processed": 321,
+   "status": {
+    "running": 6,
+    "processed": 321,
+    "new": 2,
+    "failed": 150
+   }
+  },
+  "skipil": {
+   "active": 20,
+   "processed": 20,
+   "status": {
+    "processed": 20
+   }
+  }
+ },
+ "hospitals": {
+  "listed": 6011,
+  "status": {
+   "unchanged": 5068,
+   "no price file found": 584,
+   "link broken": 298,
+   "not a price file": 51,
+   "changed - new version saved": 6,
+   "new - first version saved": 3,
+   "queued for a rented machine": 1
+  },
+  "total": 5943,
+  "have_file": 5037,
+  "as_of": "2026-12-06"
+ },
+ "code_names": {
+  "cpt_codes": 11916,
+  "named": 11816,
+  "left": 100
+ },
+ "tx_cities": {
+  "abilene": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "amarillo": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "austin": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "beaumont-port-arthur": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "brownsville-harlingen": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "college-station-bryan": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "corpus-christi": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "el-paso": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "houston": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "killeen-temple": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "longview": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "lubbock": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "mcallen": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "midland": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "odessa": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "rest": {
+   "run": "v2",
+   "done": 256,
+   "total": 256
+  },
+  "san-angelo": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "san-antonio": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "small-towns": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "texarkana": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "tyler": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "victoria": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "waco": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "wichita-falls": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  }
+ },
+ "r2": {
+  "objects": 11529643,
+  "gb": 16846.6,
+  "est_usd_month": 252.55,
+  "largest": [],
+  "source": "Cloudflare storage analytics, 2026-12-06",
+  "counted_at": "2026-12-06 14:13 UTC"
+ },
+ "digitalocean": {
+  "month_to_date_usd": 601.03,
+  "credit_left_usd": 0.0,
+  "machines": [
+   {
+    "name": "upfront-fleet-16g-20261202-0107-02",
+    "usd_hour": 0.16667,
+    "created": "2026-12-02T01:15:02Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261202-0210-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-02T02:12:25Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261203-0009-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-03T00:12:01Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261203-0124-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-03T01:26:16Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261203-0708-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-03T07:09:41Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261203-1320-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-03T13:24:35Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261203-1719-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-03T17:20:59Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261204-0716-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-04T07:20:26Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261204-0722-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-04T07:24:55Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261205-1213-02",
+    "usd_hour": 0.07143,
+    "created": "2026-12-05T12:15:11Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261206-0432-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T04:33:51Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261206-0432-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T04:33:53Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261206-0435-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T04:37:18Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-indiana-c1",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T10:25:51Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-indiana-c2",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T10:25:57Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-kentucky-c1",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T11:11:58Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-kentucky-c2",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T11:29:12Z"
+   },
+   {
+    "name": "upfront-site-stc1-2026-12-minnesota-c1",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T12:04:55Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-ohio-c1",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T12:31:54Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-ohio-c2",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T12:31:59Z"
+   },
+   {
+    "name": "upfront-site-stc1-2026-12-kansas-c1",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T15:19:29Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-ohio-c3",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T15:44:46Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-ohio-c4",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T17:16:19Z"
+   },
+   {
+    "name": "upfront-site-stb4-2026-12-ohio-c5",
+    "usd_hour": 0.25,
+    "created": "2026-12-06T17:16:24Z"
+   }
+  ],
+  "usd_hour_now": 5.321,
+  "machine_limit": 25
+ },
+ "recent_runs": [
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-06T17:23:11Z"
+  },
+  {
+   "name": "State Price Finder pages (shared)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-06T17:22:58Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-06T17:22:11Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:22:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-06T17:20:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:20:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-06T17:17:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:15:03Z"
+  },
+  {
+   "name": "North Carolina Price Finder page",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-06T17:11:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:10:15Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:10:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-06T17:10:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:07:11Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:07:11Z"
+  },
+  {
+   "name": "Search the web for missing hospital price files",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-06T17:05:23Z"
+  },
+  {
+   "name": "North Carolina Price Finder page",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-06T17:03:16Z"
+  },
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-06T17:03:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-06T17:02:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T17:00:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-06T17:00:11Z"
+  },
+  {
+   "name": "Push on main",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:56:47Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:55:21Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:52:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:52:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:50:16Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:50:11Z"
+  },
+  {
+   "name": "Stuck-build watchdog (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:50:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-06T16:50:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-06T16:47:11Z"
+  },
+  {
+   "name": "State Price Finder pages (shared)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-06T16:44:49Z"
+  }
+ ]
+}
