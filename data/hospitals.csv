@@ -1358,7 +1358,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 112006,EMORY LONG TERM ACUTE CARE,DECATUR,GA,Long-term,emory.org,,,,,,guess 2026-10-10
 112007,WELLSTAR WINDY HILL HOSPITAL,MARIETTA,GA,Long-term,wellstar.org,,,,,,osm 2026-10-10
 112011,"SELECT SPECIALTY HOSPITAL - SAVANNAH, INC",SAVANNAH,GA,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/75-2999825_Select_Specialty_Hospital-Savannah_standardcharges.csv,,,,,web 2026-10-14
-112012,"COLUMBUS SPECIALTY HOSPITAL, INC",COLUMBUS,GA,Long-term,,,,,,,
+112012,"COLUMBUS SPECIALTY HOSPITAL, INC",COLUMBUS,GA,Long-term,selectspecialtyhospitals.com,,,,,,osm 2026-12-06
 112013,"SELECT SPECIALTY HOSPITAL - AUGUSTA, INC",AUGUSTA,GA,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/14-1842263_Select_Specialty_Hospital-Augusta_standardcharges.csv,,,,,web 2026-10-14
 112016,"REGENCY HOSPITAL COMPANY OF MACON, LLC",MACON,GA,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/58-2658683_Regency_Hospital_of_Macon_standardcharges.csv,,,,,web 2026-10-14
 112017,"LANDMARK HOSPITAL OF ATHENS, LLC",ATHENS,GA,Long-term,lhofathens.com,,,,,,osm 2026-10-10
@@ -2743,7 +2743,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 232019,VIBRA HOSPITAL OF SOUTHEASTERN MI-TAYLOR CAMPUS,TAYLOR,MI,Long-term,vhsemichigan.com,,,,,,web 2026-10-14
 232023,SELECT SPECIALTY HOSPITAL-MACOMB COUNTY,MOUNT CLEMENS,MI,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/38-3345654_Select_Specialty_Hospital-Macomb_standardcharges.csv,,,,,web 2026-10-14
 232024,SELECT SPECIALTY HOSPITAL-ANN ARBOR,YPSILANTI,MI,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/38-3389548_Select_Specialty_Hospital-Ann_Arbor_standardcharges.csv,,,,,web 2026-10-14
-232029,SELECT SPECIALTY HOSPITAL - COREWELL HEALTH GR,GRAND RAPIDS,MI,Long-term,,,,,,,
+232029,SELECT SPECIALTY HOSPITAL - COREWELL HEALTH GR,GRAND RAPIDS,MI,Long-term,selectspecialtyhospitals.com,,,,,,chain 2026-12-06
 232031,"SELECT SPECIALTY HOSPITAL-WYANDOTTE, LLC",WYANDOTTE,MI,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/26-3231685_Select_Specialty_Hospital-Wyandotte_standardcharges.csv,,,,,web 2026-10-14
 232033,SELECT SPECIALTY HOSPITAL-SAGINAW,SAGINAW,MI,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/25-1890958_Select_Specialty_Hospital-Saginaw_standardcharges.csv,,,,,web 2026-10-14
 232034,BEACON PLAINWELL,PLAINWELL,MI,Long-term,,https://www.beaconhealthsystem.org/wp-content/uploads/2026/03/381360526-Beacon-Plainwell-Standard-Charges.csv?v=2,,,,,web 2026-10-14
@@ -4059,10 +4059,10 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 361335,WAYNE HOSPITAL,GREENVILLE,OH,Critical Access Hospitals,,https://www.waynehealthcare.org/documents/finance/34-4428598_Wayne-Healthcare_standardcharges-4.1.26.csv,,,,,web 2026-10-14
 362015,GRACE HOSPITAL,BEDFORD,OH,Long-term,gracehospital.org,,,,,,guess 2026-10-10
 362016,"SELECT SPECIALTY HOSPITAL-NORTHEAST OHIO, INC",CANTON,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/43-1742017_Select_Specialty_Hospital-Canton_standardcharges.csv,,,,,web 2026-10-14
-362019,"SELECT SPECIALTY HOSPITAL-CINCINNATI, INC",CINCINNATI,OH,Long-term,,,,,,,
+362019,"SELECT SPECIALTY HOSPITAL-CINCINNATI, INC",CINCINNATI,OH,Long-term,selectspecialtyhospitals.com,,,,,,chain 2026-12-06
 362020,KINDRED HOSPITAL LIMA,LIMA,OH,Long-term,kindredhospitals.com,,,,,,chain 2026-10-10
 362022,"SELECT SPECIALTY HOSPITAL-COLUMBUS, INC",COLUMBUS,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/25-1816235_Select_Specialty_Hospital-Columbus_standardcharges.csv,,,,,web 2026-10-19
-362023,SELECT SPECIALTY HOSPITAL-BOARDMAN,BOARDMAN,OH,Long-term,,,,,,,
+362023,SELECT SPECIALTY HOSPITAL-BOARDMAN,BOARDMAN,OH,Long-term,selectspecialtyhospitals.com,,,,,,osm 2026-12-06
 362026,SELECT SPECIALTY HOSPITAL- CLEVELAND FAIRHILL,CLEVELAND,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/81-1476363_Select_Specialty_Hospital-Cleveland_Fairhill_standardcharges.csv,,,,,web 2026-10-14
 362027,SELECT SPECIALTY HOSPITAL-AKRON,AKRON,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/26-3643089_Select_Specialty_Hospital-Akron_standardcharges.csv,,,,,web 2026-10-14
 362028,PAM HEALTH SPECIALTY HOSPITAL OF MIAMISBURG,MIAMISBURG,OH,Long-term,pamhealth.com,,,,,,chain 2026-10-10
@@ -4866,13 +4866,13 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 441322,HOUSTON COUNTY COMMUNITY HOSPITAL,ERIN,TN,Critical Access Hospitals,,https://shamrock.health/downloads/862345211_Houston-County-Community-Hospital_standardcharges.csv,raw/hospitals/2026-10/TN/c422f4efd91e_862345211_Houston-County-Community-Hospital_standardcharges.csv.zst,c422f4efd91e3626ccef4137785964539725d85476ab9c5f1fc9f712ea4bf374,292942,2026-10-09/find,
 441323,BIG SOUTH FORK MEDICAL CENTER,ONEIDA,TN,Critical Access Hospitals,,https://bsfmedical.com/wp-content/uploads/2026/10/1932646049_Big-South-Fork-Medical_standard_charges.csv,,,,,web 2026-12-06
 442007,KINDRED HOSPITAL - CHATTANOOGA,CHATTANOOGA,TN,Long-term,kindredhospitals.com,,,,,,chain 2026-10-10
-442010,SELECT SPECIALTY HOSPITAL- MEMPHIS EAST,MEMPHIS,TN,Long-term,,,,,,,
+442010,SELECT SPECIALTY HOSPITAL- MEMPHIS EAST,MEMPHIS,TN,Long-term,selectspecialtyhospitals.com,,,,,,chain 2026-12-06
 442011,SELECT SPECIALTY HOSPITAL-NASHVILLE,NASHVILLE,TN,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/25-1813119_Select_Specialty_Hospital-Nashville_standardcharges.csv,,,,,web 2026-10-14
 442014,SELECT SPECIALTY HOSPITAL MEMPHIS,MEMPHIS,TN,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/25-1813120_Select_Specialty_Hospital-Memphis_standardcharges.csv,,,,,web 2026-10-14
 442015,SELECT SPECIALTY HOSPITAL-NORTH KNOXVILLE,POWELL,TN,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/62-1684861_Select_Specialty_Hospital-North_Knoxville_standardcharges.csv,,,,,web 2026-10-14
 442016,SELECT SPECIALTY HOSPITAL-TRICITIES,BRISTOL,TN,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/25-1813125_Select_Specialty_Hospital-TriCities_standardcharges.csv,,,,,web 2026-10-14
 442017,REGIONAL ONE HEALTH EXTENDED CARE HOSPITAL,MEMPHIS,TN,Long-term,,https://www.regionalonehealth.org/wp-content/uploads/2024/12/208930584_regional-med-extended-care_standardcharges.csv,,,,,web 2026-10-14
-442018,SELECT SPECIALTY HOSPITAL - WEST TENNESSEE,JACKSON,TN,Long-term,,,,,,,
+442018,SELECT SPECIALTY HOSPITAL - WEST TENNESSEE,JACKSON,TN,Long-term,selectspecialtyhospitals.com,,,,,,chain 2026-12-06
 443025,SISKIN HOSPITAL FOR PHYSICAL REHABILITATION,CHATTANOOGA,TN,Inpatient Rehabilitation,siskinrehab.org,,,,,,osm 2026-10-10
 443027,"REHABILITATION HOSPITAL OF KINGSPORT, A JOINT VENT",KINGSPORT,TN,Inpatient Rehabilitation,,https://edge.sitecorecloud.io/encompasshee178-encompasshed9db-prodb258-07da/media/Project/EncompassHealth/encompasshealth/Files/1-price-transparency/631028003_Rehabilitation-Hospital-of-Kingsport-a-joint-venture-of-Ballad-Health-and-Encompass-Health_standardcharges.csv,,,,,web 2026-10-14
 443028,VANDERBILT STALLWORTH REHAB HOSPITAL,NASHVILLE,TN,Inpatient Rehabilitation,,https://edge.sitecorecloud.io/encompasshee178-encompasshed9db-prodb258-07da/media/Project/EncompassHealth/encompasshealth/Files/1-price-transparency/631077470_Vanderbilt-Stallworth-Rehabilitation-Hospital_standardcharges.csv,,,,,web 2026-10-14
