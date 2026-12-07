@@ -87,6 +87,7 @@ def test_december_test_pair_rows_are_new_pinned_and_on_32gb():
     start as a network with no table (so it is read once), name its own dated file, and never share a table name."""
     import csv
     rows = [r for r in csv.DictReader(open(ROOT / "insurers" / "networks.csv")) if r["slot"].startswith("aetna-2026-12-half-")]
+    rows = [r for r in rows if "-pl-4s-" in r["slot"] or "-pl-jp-" in r["slot"]]
     assert sorted(r["slot"] for r in rows) == ["aetna-2026-12-half-pl-4s-tr25-aetna-life-insurance-company",
                                                 "aetna-2026-12-half-pl-jp-tr25-aetna-life-insurance-company"]
     for r in rows:
@@ -98,3 +99,27 @@ def test_december_test_pair_rows_are_new_pinned_and_on_32gb():
         assert f"({pl})" in r["network_label"] and r["network_label"].startswith("Aetna Choice POS II")
     every = list(csv.DictReader(open(ROOT / "insurers" / "networks.csv")))
     assert len({r["slot"] for r in every}) == len(every)
+
+
+def test_december_one_half_for_the_other_three_split_files():
+    """Dec 7, 2026: the test pair came back the same for DFW (89 Price Finder codes: 17,557,417 and 17,557,390 distinct
+    price lines, 267 and 240 not in the other; same 48,409 providers). Betsy's rule (Dec 5): same prices -> follow one
+    half per network. So the larger December half of the other three split files is read, on 32 GB machines:
+    (pl-2hl) -> pl-1if, (pl-41i) -> pl-4hi, (pl-vk) -> pl-3xg. The old rows and their tables are left as they are."""
+    import csv
+    every = list(csv.DictReader(open(ROOT / "insurers" / "networks.csv")))
+    rows = {r["slot"].split("-half-")[1].split("-tr25")[0]: r for r in every if r["slot"].startswith("aetna-2026-12-half-")}
+    assert sorted(rows) == ["pl-1if", "pl-3xg", "pl-4hi", "pl-4s", "pl-jp"]
+    want = {"pl-1if": "Aetna Choice POS II: 55 employers (pl-1if)", "pl-4hi": "Open Access Aetna Select: 102 employers (pl-4hi)",
+            "pl-3xg": "Aetna Choice POS II: 96 employers (pl-3xg)"}
+    for pl, label in want.items():
+        r, name = rows[pl], f"2026-12-05_{pl}-tr25_Aetna-Life-Insurance-Company.json.gz"
+        assert r["network_label"] == label and r["insurer"] == "Aetna"
+        assert r["current_url"].endswith("/ALICSI/2026-12-05/inNetworkRates/" + name)
+        assert r["finder"] == "aetna_plans" and r["finder_arg"] == "2026-12-05|" + name
+        assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
+    assert len({r["slot"] for r in every}) == len(every)
+    aet = [r["network_label"] for r in every if r["insurer"] == "Aetna" and r["enabled"] == "yes"]
+    assert len(set(aet)) == len(aet)   # no two Aetna rows share a name on the board
+    old = {r["slot"]: r for r in every if r["slot"].startswith("aetna-national-pl-")}
+    assert len(old) == 4 and all(r["enabled"] == "yes" for r in old.values())   # untouched
