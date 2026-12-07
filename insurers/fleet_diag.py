@@ -217,6 +217,61 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("ro
             if v:
                 print(f"    {k}: {v.split('?')[0][:200] if 'url' in k else v[:300]}")
 
+
+# Dec 7, 2026: "cmp:<area folder>:<table A>|<table B>" compares two finished price tables of one area (read-only), to
+# answer "do these two insurer files hold the same prices?" (Aetna split each big employer file in two in December).
+# Whole tables: price rows per billing code. For the 89 Price Finder codes: every distinct price line (provider, tax id,
+# code, modifier, class, setting, place of service, type, rate) in A and not B, in B and not A. Nothing is written.
+for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cmp:")]:
+    import csv as _csv, duckdb as _dk, skip_check as _sk
+    _, sc, pair = x.split(":", 2)
+    ta, tb = pair.split("|")
+    con = _dk.connect()
+    con.execute("install httpfs; load httpfs; set memory_limit='10GB'; set threads=4; set temp_directory='/tmp/duck_cmp'; "
+                "set preserve_insertion_order=false")
+    sch = _sk._duck_store(con, os.environ["R2_ACCESS_KEY_ID"], os.environ["R2_SECRET_ACCESS_KEY"], os.environ.get("R2_ACCOUNT_ID", ""))
+    A, B = (f"{sch}://{b}/data/{sc}/rates/{t}.parquet" for t in (ta, tb))
+    print(f"=== cmp {sc}: A = {ta} | B = {tb}", flush=True)
+    for nm, src in (("a", A), ("b", B)):
+        con.execute(f"create temp table n_{nm} as select billing_code_type t, billing_code c, count(*) n from '{src}' group by all")
+        print(f"  {nm.upper()}: {con.execute(f'select sum(n), count(*) from n_{nm}').fetchone()} (price rows, codes)", flush=True)
+    print("  codes: in both, same row count / in both, different count / only A / only B:", con.execute(
+        "select count(*) filter (where a.n = b.n), count(*) filter (where a.n <> b.n), count(*) filter (where b.n is null), "
+        "count(*) filter (where a.n is null) from n_a a full join n_b b on a.t is not distinct from b.t and a.c = b.c").fetchone(), flush=True)
+    print("  biggest count gaps (type, code, A rows, B rows):", con.execute(
+        "select coalesce(a.t, b.t), coalesce(a.c, b.c), a.n, b.n from n_a a full join n_b b on a.t is not distinct from b.t and a.c = b.c "
+        "where a.n is distinct from b.n order by abs(coalesce(a.n, 0) - coalesce(b.n, 0)) desc limit 12").fetchall(), flush=True)
+    codes = [r["code"] for r in _csv.DictReader(open(HERE.parent / "reference" / "codes89.csv", encoding="utf-8"))]
+    inl = ", ".join("'" + c.replace("'", "") + "'" for c in codes)
+    K = "npi, tin, billing_code_type, billing_code, billing_code_modifier, billing_class, setting, service_code, negotiated_type"
+    for nm, src in (("a", A), ("b", B)):
+        con.execute(f"create temp table p_{nm} as select distinct {K}, negotiated_rate from '{src}' where billing_code in ({inl})")
+        print(f"  89 codes, {nm.upper()}: {con.execute(f'select count(*), count(distinct npi), count(distinct billing_code) from p_{nm}').fetchone()} "
+              "(distinct price lines, providers, codes)", flush=True)
+    print("  89 codes: price lines in A not in B:", con.execute("select count(*) from (select * from p_a except select * from p_b)").fetchone()[0],
+          "| in B not in A:", con.execute("select count(*) from (select * from p_b except select * from p_a)").fetchone()[0], flush=True)
+    print("  89 codes: providers in both / only A / only B:", con.execute(
+        "select count(*) filter (where a.npi is not null and b.npi is not null), count(*) filter (where b.npi is null), "
+        "count(*) filter (where a.npi is null) from (select distinct npi from p_a) a full join (select distinct npi from p_b) b using (npi)").fetchone(), flush=True)
+    for nm in ("a", "b"):
+        con.execute(f"create temp table k_{nm} as select {K}, count(*) n, min(negotiated_rate) lo, max(negotiated_rate) hi, "
+                    f"sum(negotiated_rate) tot from p_{nm} group by all")
+    J = " and ".join(f"a.{c} is not distinct from b.{c}" for c in K.split(", "))
+    con.execute(f"create temp table kj as select a.npi, a.billing_code, a.billing_code_modifier m, a.billing_class bc, a.negotiated_type nt, "
+                f"a.n an, a.lo alo, a.hi ahi, a.tot atot, b.n bn, b.lo blo, b.hi bhi, b.tot btot from k_a a join k_b b on {J}")
+    print("  89 codes: provider-code lines in both files / with the very same prices / with different prices:", con.execute(
+        "select count(*), count(*) filter (where an = bn and alo = blo and ahi = bhi and abs(atot - btot) < 0.005), "
+        "count(*) filter (where not (an = bn and alo = blo and ahi = bhi and abs(atot - btot) < 0.005)) from kj").fetchone(), flush=True)
+    print("  provider-code lines only in A / only in B:", con.execute(f"select count(*) from k_a a anti join k_b b on {J}").fetchone()[0],
+          con.execute(f"select count(*) from k_b b anti join k_a a on {J}").fetchone()[0], flush=True)
+    print("  examples of different prices (npi, code, modifier, class, type, A count/low/high, B count/low/high):")
+    for r in con.execute("select npi, billing_code, m, bc, nt, an, alo, ahi, bn, blo, bhi from kj "
+                         "where not (an = bn and alo = blo and ahi = bhi and abs(atot - btot) < 0.005) order by npi, billing_code limit 15").fetchall():
+        print("    ", r)
+    print("  differences by code (code, lines that differ, lines in both), top 15:", con.execute(
+        "select billing_code, count(*) filter (where not (an = bn and alo = blo and ahi = bhi and abs(atot - btot) < 0.005)) d, count(*) "
+        "from kj group by 1 order by d desc limit 15").fetchall(), flush=True)
+
 # Oct 30: "work:<slug>:<yyyymm>" counts a state page build's finished stage-B results (work/every-st/<slug>/v<yyyymm>/B/):
 # whole batches ("k.json") vs slices of a batch ("k_s.json"), with when they landed. A slice-only batch counts as 0 in
 # the build's "N of 256 batches done", so this shows progress the counter can't.
