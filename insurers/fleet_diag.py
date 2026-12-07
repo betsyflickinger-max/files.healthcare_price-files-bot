@@ -225,7 +225,7 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("ro
 for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cmp:")]:
     import csv as _csv, duckdb as _dk, skip_check as _sk
     _, sc, pair = x.split(":", 2)
-    ta, tb = pair.split("|")
+    ta, tb, *only_codes = pair.split("|")   # optional third part: codes joined by "+", used in place of the 89 (skips the whole-table count)
     con = _dk.connect()
     con.execute("install httpfs; load httpfs; set memory_limit='10GB'; set threads=4; set temp_directory='/tmp/duck_cmp'; "
                 "set preserve_insertion_order=false; set http_retries=10; set http_retry_wait_ms=3000; set http_retry_backoff=2")
@@ -240,9 +240,11 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cm
     sch = _sk._duck_store(con, os.environ["R2_ACCESS_KEY_ID"], os.environ["R2_SECRET_ACCESS_KEY"], os.environ.get("R2_ACCOUNT_ID", ""))
     A, B = (f"{sch}://{b}/data/{sc}/rates/{t}.parquet" for t in (ta, tb))
     print(f"=== cmp {sc}: A = {ta} | B = {tb}", flush=True)
-    for nm, src in (("a", A), ("b", B)):
+    for nm, src in (() if only_codes else (("a", A), ("b", B))):
         _mk(f"create or replace temp table n_{nm} as select billing_code_type t, billing_code c, count(*) n from '{src}' group by all")
         print(f"  {nm.upper()}: {con.execute(f'select sum(n), count(*) from n_{nm}').fetchone()} (price rows, codes)", flush=True)
+    if only_codes:
+        con.execute("create temp table n_a (t varchar, c varchar, n bigint); create temp table n_b (t varchar, c varchar, n bigint)")
     print("  codes: in both, same row count / in both, different count / only A / only B:", con.execute(
         "select count(*) filter (where a.n = b.n), count(*) filter (where a.n <> b.n), count(*) filter (where b.n is null), "
         "count(*) filter (where a.n is null) from n_a a full join n_b b on a.t is not distinct from b.t and a.c = b.c").fetchone(), flush=True)
@@ -250,6 +252,9 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cm
         "select coalesce(a.t, b.t), coalesce(a.c, b.c), a.n, b.n from n_a a full join n_b b on a.t is not distinct from b.t and a.c = b.c "
         "where a.n is distinct from b.n order by abs(coalesce(a.n, 0) - coalesce(b.n, 0)) desc limit 12").fetchall(), flush=True)
     codes = [r["code"] for r in _csv.DictReader(open(HERE.parent / "reference" / "codes89.csv", encoding="utf-8"))]
+    if only_codes:
+        codes = only_codes[0].split("+")
+        print("  (below, '89 codes' means these codes:", codes, ")")
     inl = ", ".join("'" + c.replace("'", "") + "'" for c in codes)
     K = "npi, tin, billing_code_type, billing_code, billing_code_modifier, billing_class, setting, service_code, negotiated_type"
     for nm, src in (("a", A), ("b", B)):
