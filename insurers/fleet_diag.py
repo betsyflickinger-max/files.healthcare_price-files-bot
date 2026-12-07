@@ -228,12 +228,20 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cm
     ta, tb = pair.split("|")
     con = _dk.connect()
     con.execute("install httpfs; load httpfs; set memory_limit='10GB'; set threads=4; set temp_directory='/tmp/duck_cmp'; "
-                "set preserve_insertion_order=false")
+                "set preserve_insertion_order=false; set http_retries=10; set http_retry_wait_ms=3000; set http_retry_backoff=2")
+    def _mk(sql, tries=4):   # storage answers 503 now and then on a long read: try the whole step again
+        for i in range(tries):
+            try:
+                return con.execute(sql)
+            except Exception as e:
+                if i == tries - 1 or "HTTP" not in repr(e):
+                    raise
+                print(f"    storage hiccup, trying this step again ({repr(e)[:80]})", flush=True)
     sch = _sk._duck_store(con, os.environ["R2_ACCESS_KEY_ID"], os.environ["R2_SECRET_ACCESS_KEY"], os.environ.get("R2_ACCOUNT_ID", ""))
     A, B = (f"{sch}://{b}/data/{sc}/rates/{t}.parquet" for t in (ta, tb))
     print(f"=== cmp {sc}: A = {ta} | B = {tb}", flush=True)
     for nm, src in (("a", A), ("b", B)):
-        con.execute(f"create temp table n_{nm} as select billing_code_type t, billing_code c, count(*) n from '{src}' group by all")
+        _mk(f"create or replace temp table n_{nm} as select billing_code_type t, billing_code c, count(*) n from '{src}' group by all")
         print(f"  {nm.upper()}: {con.execute(f'select sum(n), count(*) from n_{nm}').fetchone()} (price rows, codes)", flush=True)
     print("  codes: in both, same row count / in both, different count / only A / only B:", con.execute(
         "select count(*) filter (where a.n = b.n), count(*) filter (where a.n <> b.n), count(*) filter (where b.n is null), "
@@ -245,7 +253,7 @@ for x in [x for x in os.environ.get("BUILDS", "").split(",") if x.startswith("cm
     inl = ", ".join("'" + c.replace("'", "") + "'" for c in codes)
     K = "npi, tin, billing_code_type, billing_code, billing_code_modifier, billing_class, setting, service_code, negotiated_type"
     for nm, src in (("a", A), ("b", B)):
-        con.execute(f"create temp table p_{nm} as select distinct {K}, negotiated_rate from '{src}' where billing_code in ({inl})")
+        _mk(f"create or replace temp table p_{nm} as select distinct {K}, negotiated_rate from '{src}' where billing_code in ({inl})")
         print(f"  89 codes, {nm.upper()}: {con.execute(f'select count(*), count(distinct npi), count(distinct billing_code) from p_{nm}').fetchone()} "
               "(distinct price lines, providers, codes)", flush=True)
     print("  89 codes: price lines in A not in B:", con.execute("select count(*) from (select * from p_a except select * from p_b)").fetchone()[0],
