@@ -95,7 +95,8 @@ def test_december_test_pair_rows_are_new_pinned_and_on_32gb():
         name = f"2026-12-05_{pl}-tr25_Aetna-Life-Insurance-Company.json.gz"
         assert r["current_url"].endswith("/ALICSI/2026-12-05/inNetworkRates/" + name)
         assert r["finder"] == "aetna_plans" and r["finder_arg"] == "2026-12-05|" + name
-        assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
+        # Dec 8, 2026: (pl-jp) is turned off once read (same prices as pl-4s); see the last test in this file
+        assert r["current_table"] == "" and r["enabled"] == ("no" if pl == "pl-jp" else "yes") and r["machine_group"] == "big32"
         assert f"({pl})" in r["network_label"] and r["network_label"].startswith("Aetna Choice POS II")
     every = list(csv.DictReader(open(ROOT / "insurers" / "networks.csv")))
     assert len({r["slot"] for r in every}) == len(every)
@@ -122,7 +123,7 @@ def test_december_one_half_for_the_other_three_split_files():
     aet = [r["network_label"] for r in every if r["insurer"] == "Aetna" and r["enabled"] == "yes"]
     assert len(set(aet)) == len(aet)   # no two Aetna rows share a name on the board
     old = {r["slot"]: r for r in every if r["slot"].startswith("aetna-national-pl-")}
-    assert len(old) == 4 and all(r["enabled"] == "yes" for r in old.values())   # untouched
+    assert len(old) == 4   # still listed; turned off Dec 8, 2026 (last test in this file)
 
 
 def test_december_halves_in_every_area_list_and_elect_choice_test_pair():
@@ -155,3 +156,25 @@ def test_december_halves_in_every_area_list_and_elect_choice_test_pair():
         assert r["finder"] == "aetna_plans" and r["finder_arg"] == "2026-12-05|" + name
         assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
         assert "test file" in r["network_label"] and f"({pl})" in r["network_label"]
+
+
+def test_old_split_rows_and_second_half_are_turned_off_in_dfw_and_texas_only():
+    """Dec 8, 2026 (Betsy, Dec 7: "yes" to turning these off once the new rows are read): all four December halves and
+    (pl-jp) are read for DFW and Texas (one shared list). The four old "(pl-...)" rows can never match a December file
+    (Aetna split each in two), and (pl-jp) holds the same prices as (pl-4s). So those five rows are set to not enabled:
+    the bot stops following them and stops calling them failed. No row is removed and no table is touched. The 13 other
+    area lists keep their old rows on until their own December halves are read."""
+    import csv
+    every = list(csv.DictReader(open(ROOT / "insurers" / "networks.csv", newline="")))
+    off = sorted(r["slot"] for r in every if r["insurer"] == "Aetna" and r["enabled"] != "yes")
+    assert off == sorted(["aetna-2026-12-half-pl-jp-tr25-aetna-life-insurance-company",
+                          "aetna-national-pl-1s7-tr25-aetna-life-insurance-company-part-1",
+                          "aetna-national-pl-2hl-tr25-aetna-life-insurance-company-part-1",
+                          "aetna-national-pl-41i-tr25-aetna-life-insurance-company-part-1",
+                          "aetna-national-pl-vk-tr25-aetna-life-insurance-company-part-1",
+                          "aetna-pl-4xo-tr25-aetna-life-insurance-company-json-gz",      # these two: off since Dec 1 (#796)
+                          "aetna-pl-7-tr25-aetna-life-insurance-company-json-gz"])
+    on = {r["slot"].split("-half-")[1].split("-tr25")[0] for r in every
+          if r["slot"].startswith("aetna-2026-12-half-") and r["enabled"] == "yes"}
+    assert on == {"pl-4s", "pl-1if", "pl-4hi", "pl-3xg"}   # one followed half for each of the four old networks
+    assert len(every) == 112   # nothing removed
