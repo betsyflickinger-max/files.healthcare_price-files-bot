@@ -123,3 +123,35 @@ def test_december_one_half_for_the_other_three_split_files():
     assert len(set(aet)) == len(aet)   # no two Aetna rows share a name on the board
     old = {r["slot"]: r for r in every if r["slot"].startswith("aetna-national-pl-")}
     assert len(old) == 4 and all(r["enabled"] == "yes" for r in old.values())   # untouched
+
+
+def test_december_halves_in_every_area_list_and_elect_choice_test_pair():
+    """Dec 7, 2026 (Betsy: "do it all but I want to make it national"): the four old "(pl-...)" Aetna employer rows are
+    stuck in every area's list, not only DFW's. Each of the 13 other lists gets the same four December halves DFW follows
+    (pl-4s, pl-1if, pl-4hi, pl-3xg), on 32 GB machines, so one read of a file serves every area. Old rows are untouched.
+    DFW's list also gets two of the 16 December files Aetna lists for the Elect Choice plan (17210NY009), read once each
+    to see whether those files hold the same prices."""
+    import csv
+    want = {"pl-4s": "Aetna Choice POS II: 253 employers (pl-4s)", "pl-1if": "Aetna Choice POS II: 55 employers (pl-1if)",
+            "pl-4hi": "Open Access Aetna Select: 102 employers (pl-4hi)", "pl-3xg": "Aetna Choice POS II: 96 employers (pl-3xg)"}
+    dfw = {r["slot"]: r for r in csv.DictReader(open(ROOT / "insurers" / "networks.csv", newline=""))}
+    for a in "ar az b1 b4 c1 c2 c3 ct il la n5 nc s7".split():
+        every = list(csv.DictReader(open(ROOT / "insurers" / f"networks_{a}.csv", newline="")))
+        assert len({r["slot"] for r in every}) == len(every), a
+        rows = {r["slot"].split("-half-")[1].split("-tr25")[0]: r for r in every if r["slot"].startswith("aetna-2026-12-half-")}
+        assert sorted(rows) == sorted(want), a
+        for pl, r in rows.items():
+            d = dfw[r["slot"]]   # same slot, link, name and finder as DFW's row, so the read is shared
+            assert r["network_label"] == want[pl] == d["network_label"]
+            assert r["current_url"] == d["current_url"] and r["finder"] == "aetna_plans" and r["finder_arg"] == d["finder_arg"]
+            assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
+        assert len([r for r in every if r["slot"].startswith("aetna-national-pl-") and r["enabled"] == "yes"]) == 4, a
+    test = [r for r in dfw.values() if r["slot"].startswith("aetna-2026-12-elect-test-")]
+    assert sorted(r["slot"].split("-test-")[1].split("-hr23")[0] for r in test) == ["pl-13q", "pl-1e6"]
+    for r in test:
+        pl = r["slot"].split("-test-")[1].split("-hr23")[0]
+        name = f"2026-12-05_{pl}-hr23_Aetna-Life-Insurance-Company.json.gz"
+        assert r["current_url"].endswith("/ALICFI/2026-12-05/inNetworkRates/" + name)
+        assert r["finder"] == "aetna_plans" and r["finder_arg"] == "2026-12-05|" + name
+        assert r["current_table"] == "" and r["enabled"] == "yes" and r["machine_group"] == "big32"
+        assert "test file" in r["network_label"] and f"({pl})" in r["network_label"]
