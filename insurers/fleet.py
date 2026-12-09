@@ -193,6 +193,20 @@ def stuck_from(claim):
     return max(claim.get("progress_at") or "", claim.get("claimed_at") or "")
 
 
+# Dec 9, 2026 (Betsy OK'd): a read shared by several areas that has not recorded its first area yet gets 72 hours, not
+# 48. Aetna's four December files for 13 areas: about 24 hours to read one file for three areas, then 3 to 5 hours
+# per area to write its rows; the six-area reads had recorded no area at hour 36. Once the first area is recorded the
+# clock restarts from it (stuck_from) and the usual limit applies again. A file read for one area keeps the usual limit.
+SHARED_FIRST_HOURS = 72
+
+
+def stuck_limit(claim, all_claims, base):
+    """Hours a machine may go without a result before the bot counts the read as stuck. `base` is the usual limit."""
+    did = claim.get("droplet_id")
+    shared = did is not None and sum(1 for c in all_claims.values() if c.get("droplet_id") == did) > 1
+    return max(base, SHARED_FIRST_HOURS) if shared and not claim.get("progress_at") else base
+
+
 def finish(s3, b, jid):
     """The job's result is saved: take it out of the queue."""
     for k in (Q + jid + ".json", C + jid + ".json"):
