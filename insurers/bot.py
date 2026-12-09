@@ -258,13 +258,14 @@ def collect(s3, b, man, now, dry):
                 if not c:
                     m["detail"] = "in the machine queue, waiting for a free machine"
                     continue
-                if fleet.age_mins(fleet.stuck_from(c)) / 60 <= STUCK_HOURS:   # Dec 5: from the last area a shared read delivered
+                limit = fleet.stuck_limit(c, qclaims, STUCK_HOURS)   # Dec 9: 72 h for a shared read with no area recorded yet
+                if fleet.age_mins(fleet.stuck_from(c)) / 60 <= limit:   # Dec 5: from the last area a shared read delivered
                     m["detail"] = f"being read on {c.get('name')} since {c.get('claimed_at', '')[:16].replace('T', ' ')} UTC"
                     continue
                 if not dry:  # a machine stuck on one file: return it and take the file out of line
                     droplets.delete(c.get("droplet_id"))
                     fleet.finish(s3, b, jid)
-                m.update(status="failed", detail=f"machine gave no result in {STUCK_HOURS} hours", fails=str(int(m.get("fails") or 0) + 1))
+                m.update(status="failed", detail=f"machine gave no result in {limit} hours", fails=str(int(m.get("fails") or 0) + 1))
                 notes.append(("failed", m))
                 continue
             age = (now - datetime.fromisoformat(m["launched_at"].replace("Z", "+00:00"))).total_seconds() / 3600
