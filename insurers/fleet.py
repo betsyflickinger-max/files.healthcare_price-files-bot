@@ -383,7 +383,35 @@ def idle_dedicated(s3, b, all_claims):
     return sorted(out, reverse=True)
 
 
-def plan(all_jobs, all_claims, held, machines, free, dedicated=()):
+# Dec 9, 2026 (Betsy): the DFW reserve. When this month's card spending is within the reserve of the cap
+# (droplets.reserve_only), the bot writes this note on every pass; while it is fresh, machines are rented for, and rented
+# machines take, only new files of RESERVE_SCOPES. On Dec 9 website builds and the other areas' Aetna reads were 92% of
+# $8.13 an hour and DFW was $0.
+RESERVE_NOTE = "bot/fleet/dfw_only.json"
+RESERVE_SCOPES = ("dfw",)
+RESERVE_FRESH_MINS = 45        # the bot's fill pass runs every 10 minutes; a note older than this no longer counts
+
+
+def set_reserve(s3, b, on):
+    """The bot records whether the reserve is on (never deleted: off is written as off)."""
+    s3.put_object(Bucket=b, Key=RESERVE_NOTE, Body=json.dumps({"on": bool(on), "at": time.time()}).encode())
+
+
+def reserve_on(s3, b):
+    """True while the bot's last note says the reserve is on and is fresh. Unreadable or stale = off."""
+    try:
+        w = json.loads(s3.get_object(Bucket=b, Key=RESERVE_NOTE)["Body"].read())
+        return bool(w.get("on")) and time.time() - float(w.get("at", 0)) < RESERVE_FRESH_MINS * 60
+    except Exception:
+        return False
+
+
+def reserve_jobs(js):
+    """The jobs that may start while the reserve is on: new files of the live DFW board (not re-reads)."""
+    return [j for j in js if j.get("scope") in RESERVE_SCOPES and not j.get("backfill")]
+
+
+def plan(all_jobs, all_claims, held, machines, free, dedicated=(), reserve=False):
     """Which machines to rent. `machines` = this queue's machines that exist now: [(id, name, created_at, size)].
     Machines still starting up (no claim yet, younger than BOOT_MINS) count as already covering a job, so the same
     job never gets two new machines. Returns a list of (size, job) - one machine per unclaimed job, biggest first,
@@ -393,6 +421,8 @@ def plan(all_jobs, all_claims, held, machines, free, dedicated=()):
                               and not j.get("nogha")
                               and age_mins(j.get("enqueued_at", "")) < GHA_GRACE_MIN)])
     waiting = under_cap(waiting, host_counts(all_jobs, all_claims))   # no rented machine for a file over its host's cap
+    if reserve:   # Dec 9, 2026: inside the DFW reserve, rent for new DFW files only
+        waiting = reserve_jobs(waiting)
     busy = {str(c.get("droplet_id")) for c in all_claims.values()}
     booting = sorted((m for m in machines if str(m[0]) not in busy and age_mins(m[2]) < BOOT_MINS),
                      key=lambda m: -mem_gb(m[3]))

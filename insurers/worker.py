@@ -495,6 +495,8 @@ def queue_main():
         cand = fleet.order([j for jid, j in js.items()
                             if jid not in cl and j["scope"] not in held and j.get("mem", 8) <= who["mem"]
                             and not (os.environ.get("GHA_WORKER") and (j.get("kind", "insurer") != "insurer" or j.get("nogha")))])
+        if not os.environ.get("GHA_WORKER") and fleet.reserve_on(s3, B):   # Dec 9, 2026: DFW reserve (free GitHub machines cost nothing)
+            cand = fleet.reserve_jobs(cand)
         hc = fleet.host_counts(js, cl)   # Oct 29, 2026: skip files whose host already has its most machines (HOST_CAPS)
         cand = [j for j in cand if fleet.host(j) not in fleet.HOST_CAPS or hc.get(fleet.host(j), 0) < fleet.HOST_CAPS[fleet.host(j)]]
         paused = fleet.paused_hosts(s3, B)   # Nov 2, 2026: hosts that trickled a download wait out their pause

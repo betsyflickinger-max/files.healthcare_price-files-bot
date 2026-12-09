@@ -86,9 +86,27 @@ def over_card_cap():
         return mtd - (-bal if bal < 0 else 0.0) >= cap
     except Exception:
         return False
+def is_dfw_build(bid):
+    """The DFW monthly build's id is the month (2026-12, 2026-12a); every other build's id starts with letters."""
+    import re
+    return bool(re.fullmatch(r'\d{4}-\d{2}[a-z]?', bid or ''))
+def in_dfw_reserve():
+    """Dec 9, 2026 (Betsy): card spending is within the DFW reserve of the cap (build_approvals.json "_dfw_reserve").
+    From here to the cap only the DFW monthly build starts machines. An API hiccup never stops a build."""
+    try:
+        b = do('GET', '/customers/my/balance')
+        mtd, bal = float(b.get('month_to_date_usage') or 0), float(b.get('account_balance') or 0)
+        ok = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build_approvals.json')))
+        cap, res = float(ok['_card_cap']['usd']), float(ok.get('_dfw_reserve', {}).get('usd', 0))
+        return res > 0 and cap - res <= mtd - (-bal if bal < 0 else 0.0) < cap
+    except Exception:
+        return False
 def free_slots():
     if over_card_cap():
         print('card spending cap reached for this month: no new machines (build_approvals.json _card_cap)')
+        return 0
+    if not is_dfw_build(BID) and in_dfw_reserve():
+        print('card spending is inside the DFW reserve: no new machines for this build (build_approvals.json _dfw_reserve)')
         return 0
     return int(do('GET', '/account')['account']['droplet_limit']) - RESERVE - len(droplets())
 
