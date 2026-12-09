@@ -106,6 +106,29 @@ def over_cap():
         return False
 
 
+def dfw_reserve():
+    """Dollars under the card cap kept for the live DFW board (build_approvals.json "_dfw_reserve"); 0 = no reserve."""
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        return max(0.0, float(json.load(open(os.path.join(here, "..", "build_approvals.json")))["_dfw_reserve"]["usd"]))
+    except Exception:
+        return 0.0
+
+
+def in_reserve(spent, cap, reserve):
+    """True when card spending is within `reserve` dollars of the cap but not yet at it."""
+    return reserve > 0 and cap - reserve <= spent < cap
+
+
+def reserve_only():
+    """Dec 9, 2026 (Betsy): True when this month's card spending has reached the DFW reserve: from here to the cap,
+    machines are rented for new DFW files only. An API hiccup never switches it on."""
+    try:
+        return in_reserve(card_spend()[0], card_cap(), dfw_reserve())
+    except Exception:
+        return False
+
+
 def room():
     """Free machine slots on the account (DigitalOcean caps how many can exist at once); 0 once this month's card
     spend has reached Betsy's cap (Oct 29, 2026)."""

@@ -647,7 +647,15 @@ def fill(s3, b, now):
     held = fleet.held_scopes(s3, b, qjobs, everyone)
     for sc, why in held.items():
         print(f"queue: {sc} files not started: {why}")
-    want = fleet.plan(qjobs, qclaims, held, ours, free, fleet.idle_dedicated(s3, b, qclaims))
+    reserve = droplets.reserve_only()   # Dec 9, 2026: card spending is within the DFW reserve of the cap
+    try:
+        fleet.set_reserve(s3, b, reserve)
+    except Exception as e:
+        print("could not record the DFW reserve note:", e)
+    if reserve:
+        print(f"queue: card spending is within ${droplets.dfw_reserve():,.0f} of the monthly cap: renting for new DFW "
+              f"files only (build_approvals.json _dfw_reserve)")
+    want = fleet.plan(qjobs, qclaims, held, ours, free, fleet.idle_dedicated(s3, b, qclaims), reserve=reserve)
     if want:
         clash = pin_clashes()
         if clash:   # Oct 29, 2026: every machine would fail to install and delete itself (cost money, read nothing)
