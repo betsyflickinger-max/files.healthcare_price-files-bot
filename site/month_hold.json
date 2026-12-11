@@ -1,13 +1,24 @@
 {
   "_about": "Nov 1, 2026 (Betsy OK'd): hold the November rebuild of states already live so every machine and the card budget go to the states not live yet. Builds already under way when this went in carry on; any state build still at 'wait' stays there until every build below has finished its hospital step (published). It releases itself; set hold to false to release early. orchestrate_states.py month_hold(). Nov 7, 2026: an until_done entry 'dfw:<build id>' waits for that DFW Price Finder build to go live; 'release_by' (UTC) releases the hold on its own even if a listed build never finishes.",
-  "hold": false,
+  "hold": true,
   "until_done": [
-    "dfw:2026-11"
+    "nc-storage-fix",
+    "st-2026-12",
+    "stct-2026-12",
+    "stil-2026-12",
+    "stn5-2026-12",
+    "star-2026-12",
+    "stb1-2026-12",
+    "stla-2026-12",
+    "stb4-2026-12",
+    "staz-2026-12",
+    "stc1-2026-12",
+    "stc2-2026-12",
+    "stc3-2026-12"
   ],
-  "release_by": "2026-11-21T00:00",
-  "why": "Nov 7, 2026 (Betsy): the DFW November build (starts Nov 8) and then the Texas metros go first; the seven-state refresh (s7: Colorado, Georgia, Missouri still to publish; Tennessee, Oklahoma, Alabama, Mississippi already live for November) resumes now because it is nearly done. North Carolina (nc) and California (n5: the other five n5 states are live for November) wait until DFW is live, then run. Any November state build not started waits too.",
+  "release_by": "2026-12-31T00:00",
+  "why": "Dec 11, 2026 (Betsy: 'Sure' to pausing North Carolina): the North Carolina December build (stnc-2026-12) was looping. Its 128 GB machines crashed on storage answering 'SlowDown: too many requests' and were rented again: 0 of 256 batches done, seven 'keeps restarting' issues (#1078 to #1084). Only nc is paused (pause_scopes). 'nc-storage-fix' in until_done is not a build: it never finishes, so the pause stays until hold is set to false (after the storage retry fix) or release_by. Every other December state build is listed in until_done only so this hold does not keep it waiting (a listed build is never held). DFW does not read this file. North Carolina's live pages stay up.",
   "pause_scopes": [
-    "n5",
     "nc"
   ],
   "_history": [
@@ -21,7 +32,18 @@
       "why": "Not live yet: Minnesota (c1), Pennsylvania, New Jersey, Massachusetts, New Hampshire, Maine, South Carolina (c2), Washington (c3).",
       "_pause": "Nov 2, 2026 (Betsy OK'd): the seven-state November rebuild (s7: CO, GA, MO, TN, OK, AL, MS, all live with October pages) is paused mid-build while the hold is on, so its machines go to the states not live yet. It resumes by itself when the hold lifts. stc2-2026-11 added: Massachusetts, New Jersey, Pennsylvania and South Carolina are building in it. Later Nov 2: n5 (NY, CA, VA, DC, FL, WI) and nc (North Carolina) November rebuilds paused too; every one of those states is live.",
       "_released": "Nov 3, 2026, 5:50 PM CT (Betsy: 'make sure what's next in line starts'): released by hand. Every state is live (Washington 5:06 PM CT), but the hold could never release itself: stc2-2026-10 never ran (the Northeast was built as stc2-2026-11 after the month changed, its hospital step done 11-03 23:37 UTC), so it waited on a build that will never finish."
+    },
+    {
+      "until_done": [
+        "dfw:2026-11"
+      ],
+      "release_by": "2026-11-21T00:00",
+      "pause_scopes": [
+        "n5",
+        "nc"
+      ],
+      "why": "Nov 7, 2026 (Betsy): the DFW November build (starts Nov 8) and then the Texas metros go first; the seven-state refresh (s7: Colorado, Georgia, Missouri still to publish; Tennessee, Oklahoma, Alabama, Mississippi already live for November) resumes now because it is nearly done. North Carolina (nc) and California (n5: the other five n5 states are live for November) wait until DFW is live, then run. Any November state build not started waits too.",
+      "_released": "Nov 7, 2026, 9:05 AM CT (Betsy: 'get everything up to date'): released so North Carolina and California run now alongside DFW and Texas instead of waiting for DFW to go live."
     }
-  ],
-  "_released_nov7": "Nov 7, 2026, 9:05 AM CT (Betsy: 'get everything up to date'): released so North Carolina and California run now alongside DFW and Texas instead of waiting for DFW to go live."
+  ]
 }
