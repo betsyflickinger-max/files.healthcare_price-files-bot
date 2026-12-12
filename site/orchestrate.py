@@ -114,7 +114,7 @@ ENV_KEYS = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']
 # Oct 28, 2026: where storage lives (blank = Cloudflare R2). Set as repo variables to move to another S3-style store.
 STORAGE_KEYS = ['STORAGE_ENDPOINT', 'STORAGE_REGION']
 def userdata(script, env):
-    envs = '\n'.join(f"export {k}='{E.get(k, '')}'" for k in ENV_KEYS + STORAGE_KEYS) + f"\nexport R2_BUCKET={B} DO_TOKEN='{E['DIGITALOCEAN_TOKEN']}'\n" + \
+    envs = '\n'.join(f"export {k}='{E.get(k, '')}'" for k in ENV_KEYS + STORAGE_KEYS) + f"\nexport R2_BUCKET={B} DO_TOKEN='{E['DIGITALOCEAN_TOKEN']}' AWS_RETRY_MODE='adaptive' AWS_MAX_ATTEMPTS='12'\n" + \
         '\n'.join(f"export {k}='{v}'" for k, v in env.items())
     return f"""#!/bin/bash
 exec > /root/boot.log 2>&1

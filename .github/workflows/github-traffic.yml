@@ -18,6 +18,10 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: write   # GitHub only lists stargazers/watchers to a key with contents: write (Nov 3, 2026); the job writes nothing to the repo
+env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retries when Backblaze answers "SlowDown". bot/store.py has done this since Nov 13; scripts that open their own connection used the default (a few quick tries, then give up).
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
 jobs:
   traffic:
     runs-on: ubuntu-latest
