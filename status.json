@@ -1,0 +1,1207 @@
+{
+ "generated_at": "2026-12-12T15:50:33+00:00",
+ "insurers_tx": {
+  "networks": 112,
+  "active": 65,
+  "status": {
+   "processed": 47,
+   "new": 10,
+   "running": 8
+  },
+  "not_done": [
+   {
+    "network": "Aetna Choice POS II: 213 employers (pl-jp)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-1s7)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-vk)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Open Access Managed Choice",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": "Aetna renames its files every month and 1,857 files in its newest list are used by the same plans, so ours cannot be tol"
+   },
+   {
+    "network": "Aetna Open Access Elect Choice",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": "Aetna renames its files every month and 16 files in its newest list are used by the same plans, so ours cannot be told a"
+   },
+   {
+    "network": "Open Access Aetna Select",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna PPO",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": "Aetna renames its files every month and 106 files in its newest list are used by the same plans, so ours cannot be told "
+   },
+   {
+    "network": "Aetna Choice POS II",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare Choice Plus",
+    "status": "running",
+    "fails": "1",
+    "launched_at": "2026-12-12T07:11:51Z",
+    "detail": "being read on upfront-fleet-32g-20261211-1352-01 since 2026-12-12 07:22 UTC"
+   },
+   {
+    "network": "UnitedHealthcare Optum Behavioral Health (OHBS)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2026-12-12T01:15:13Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   }
+  ]
+ },
+ "insurers_dfw": {
+  "networks": 112,
+  "active": 65,
+  "status": {
+   "processed": 54,
+   "new": 5,
+   "failed": 6
+  },
+  "not_done": [
+   {
+    "network": "Aetna Choice POS II: 213 employers (pl-jp)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-1s7)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-vk)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   }
+  ]
+ },
+ "insurer_hold": false,
+ "insurer_scopes": {
+  "ar": {
+   "active": 20,
+   "processed": 15,
+   "status": {
+    "processed": 15,
+    "running": 1,
+    "new": 4
+   }
+  },
+  "az": {
+   "active": 27,
+   "processed": 19,
+   "status": {
+    "running": 4,
+    "processed": 19,
+    "new": 4
+   }
+  },
+  "b1": {
+   "active": 626,
+   "processed": 605,
+   "status": {
+    "processed": 605,
+    "running": 2,
+    "new": 19
+   }
+  },
+  "b4": {
+   "active": 544,
+   "processed": 252,
+   "status": {
+    "running": 287,
+    "new": 4,
+    "processed": 252,
+    "failed": 1
+   }
+  },
+  "c1": {
+   "active": 288,
+   "processed": 83,
+   "status": {
+    "running": 5,
+    "new": 194,
+    "processed": 83,
+    "failed": 6
+   }
+  },
+  "c2": {
+   "active": 3652,
+   "processed": 81,
+   "status": {
+    "running": 3490,
+    "new": 48,
+    "processed": 81,
+    "failed": 33
+   }
+  },
+  "c3": {
+   "active": 4041,
+   "processed": 249,
+   "status": {
+    "running": 3683,
+    "new": 103,
+    "processed": 249,
+    "failed": 6
+   }
+  },
+  "ct": {
+   "active": 1057,
+   "processed": 4,
+   "status": {
+    "running": 1036,
+    "new": 17,
+    "processed": 4
+   }
+  },
+  "il": {
+   "active": 27,
+   "processed": 3,
+   "status": {
+    "running": 20,
+    "new": 4,
+    "processed": 3
+   }
+  },
+  "la": {
+   "active": 31,
+   "processed": 25,
+   "status": {
+    "running": 2,
+    "processed": 25,
+    "new": 4
+   }
+  },
+  "n5": {
+   "active": 386,
+   "processed": 0,
+   "status": {
+    "running": 364,
+    "failed": 1,
+    "new": 21
+   }
+  },
+  "nc": {
+   "active": 79,
+   "processed": 10,
+   "status": {
+    "processed": 10,
+    "running": 60,
+    "new": 9
+   }
+  },
+  "nyhf": {
+   "active": 9262,
+   "processed": 0,
+   "status": {
+    "running": 9089,
+    "new": 173
+   }
+  },
+  "s7": {
+   "active": 483,
+   "processed": 31,
+   "status": {
+    "running": 441,
+    "new": 11,
+    "processed": 31
+   }
+  },
+  "skipil": {
+   "active": 20,
+   "processed": 20,
+   "status": {
+    "processed": 20
+   }
+  }
+ },
+ "hospitals": {
+  "listed": 6011,
+  "status": {
+   "unchanged": 5044,
+   "no price file found": 562,
+   "link broken": 293,
+   "not a price file": 68,
+   "changed - new version saved": 37,
+   "new - first version saved": 5,
+   "queued for a rented machine": 2
+  },
+  "total": 5943,
+  "have_file": 5046,
+  "as_of": "2026-12-12"
+ },
+ "code_names": {
+  "cpt_codes": 11916,
+  "named": 11816,
+  "left": 100
+ },
+ "tx_cities": {
+  "abilene": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "amarillo": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "austin": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "beaumont-port-arthur": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "brownsville-harlingen": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "college-station-bryan": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "corpus-christi": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "el-paso": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "houston": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "killeen-temple": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "longview": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "lubbock": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "mcallen": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "midland": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "odessa": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "rest": {
+   "run": "v2",
+   "done": 256,
+   "total": 256
+  },
+  "san-angelo": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "san-antonio": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "small-towns": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "texarkana": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "tyler": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "victoria": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "waco": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  },
+  "wichita-falls": {
+   "run": "v202611",
+   "done": 256,
+   "total": 256
+  }
+ },
+ "r2": {
+  "objects": 11529643,
+  "gb": 16846.6,
+  "est_usd_month": 252.55,
+  "largest": [],
+  "source": "Cloudflare storage analytics, 2026-12-12",
+  "counted_at": "2026-12-12 12:08 UTC"
+ },
+ "digitalocean": {
+  "month_to_date_usd": 1721.84,
+  "credit_left_usd": 0.0,
+  "machines": [
+   {
+    "name": "upfront-fleet-32g-20261208-0800-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-08T08:02:57Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261208-0800-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-08T08:02:58Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261208-0800-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-08T08:02:59Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261210-1420-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-10T14:22:22Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261210-2044-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-10T20:52:08Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261211-1352-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-11T14:25:19Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:33Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:35Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:36Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:37Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:39Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-06",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:42Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-07",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:45Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-08",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:46Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-09",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:47Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-10",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:48Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-11",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:50Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-12",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:51Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-13",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:53Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-14",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:54Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-15",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:55Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-16",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:57Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-17",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:58Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-18",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:14:59Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-19",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:00Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-20",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:02Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0108-21",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:05Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0108-22",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:15:07Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0108-23",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:15:08Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:54Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:55Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:57Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:15:58Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:00Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-06",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:01Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-07",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:02Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-08",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:03Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-09",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:05Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-10",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:06Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-11",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:07Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-12",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:08Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-13",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:10Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-14",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:11Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-15",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:12Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-16",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:14Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0113-17",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:16:15Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0113-22",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:16:21Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0113-24",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T01:16:24Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:20:54Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:20:56Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:20:58Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:00Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:02Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-06",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:04Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-07",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:06Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-08",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:07Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0115-09",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:21:09Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:17Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:18Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:19Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:21Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:22Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0120-06",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:24:23Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0120-07",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:24:25Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0120-08",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:24:27Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0124-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:26:11Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0124-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:26:12Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0124-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:26:14Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0126-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:28:03Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0126-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:28:04Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0126-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:28:05Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-01",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:29:58Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-02",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:30:00Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-03",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:30:02Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-04",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:30:04Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-05",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:30:06Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20261212-0128-06",
+    "usd_hour": 0.25,
+    "created": "2026-12-12T01:30:07Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-01",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:07Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-02",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:09Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-03",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:12Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-04",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:14Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-05",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:16Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-06",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:17Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-08",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:21Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-09",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:22Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-10",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:24Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-11",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:25Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-13",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:28Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-14",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:30Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-15",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:32Z"
+   },
+   {
+    "name": "upfront-fleet-16g-20261212-0135-16",
+    "usd_hour": 0.16667,
+    "created": "2026-12-12T01:37:33Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0810-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T08:14:14Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0850-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T08:53:25Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0920-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T09:22:50Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0930-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T09:34:34Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0930-02",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T09:34:36Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-0940-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T09:43:16Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-1000-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T10:07:01Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-1010-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T10:13:36Z"
+   },
+   {
+    "name": "upfront-fleet-8g-20261212-1422-01",
+    "usd_hour": 0.07143,
+    "created": "2026-12-12T14:25:01Z"
+   }
+  ],
+  "usd_hour_now": 21.631,
+  "machine_limit": 100
+ },
+ "recent_runs": [
+  {
+   "name": "Board status (every 15 min)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2026-12-12T15:50:14Z"
+  },
+  {
+   "name": "Stuck-build watchdog (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:50:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:50:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:50:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-12T15:47:11Z"
+  },
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:43:11Z"
+  },
+  {
+   "name": "Control center watchdog (every 3 hours)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:41:11Z"
+  },
+  {
+   "name": "Seven-state Price Finder pages",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:41:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:40:15Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-12T15:40:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:40:11Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:37:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-12T15:37:11Z"
+  },
+  {
+   "name": "State Price Finder pages (shared)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:36:11Z"
+  },
+  {
+   "name": "archive.org gap check",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:33:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-12T15:32:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:30:15Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:30:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-12T15:30:11Z"
+  },
+  {
+   "name": "Connecticut Price Finder page",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:26:11Z"
+  },
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-12T15:23:11Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:22:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:22:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:20:15Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:20:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2026-12-12T15:20:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "failure",
+   "at": "2026-12-12T15:17:11Z"
+  },
+  {
+   "name": "Coverage checklist",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:17:11Z"
+  },
+  {
+   "name": "North Carolina Price Finder page",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2026-12-12T15:11:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2026-12-12T15:10:11Z"
+  }
+ ]
+}
