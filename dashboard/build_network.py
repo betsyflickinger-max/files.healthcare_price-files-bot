@@ -31,6 +31,7 @@ from pathlib import Path
 import boto3, numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "site"))
+import page_sync   # Dec 12, 2026: the deployed page's network list kept in step with the build's rate files
 import city_page as CP   # the live area list (same as build_prices.py)
 
 ap = argparse.ArgumentParser(); ap.add_argument("--out", default="out/network"); ap.add_argument("--only", default=""); ap.add_argument("--rollups", action="store_true", help="make the roll-ups even with --only (testing)"); ap.add_argument("--kept-out", default="", help="folder to save every area's provider-network membership for dashboard/build_xwalk_us.py")
@@ -95,7 +96,10 @@ def KEEP_AREA(key, m, D, nets, member, kinds):
     if len(npis) != len(D["fac"]): print(f"WARNING {m['name']}: npis.json has {len(npis)} providers, the page {len(D['fac'])}; left out of the roll-ups"); return
     ids = np.array([int(n) if str(n).isdigit() else -1 for n in npis], dtype=np.int64)
     keep = (ids > 0) & member.any(axis=1)
-    KEPT[key] = {"npi": ids[keep], "kind": kinds[keep], "nets": [tuple(n) for n in nets], "bits": np.packbits(member[keep], axis=1)}
+    KEPT[key] = {"npi": ids[keep], "kind": kinds[keep], "nets": [tuple(n) for n in nets], "bits": np.packbits(member[keep], axis=1),
+                 # Dec 12, 2026 (Betsy: national provider directory): each network's file date and source link, for build_directory_us.py
+                 "dates": D.get("dates") if isinstance(D.get("dates"), list) and len(D["dates"]) == len(nets) else None,
+                 "urls": D.get("urls") if isinstance(D.get("urls"), list) and len(D["urls"]) == len(nets) else None}
 
 def rollup(key, name, keys, with_networks):
     parts = [KEPT[k] for k in keys if k in KEPT]
@@ -154,6 +158,13 @@ def r4(x): return None if x is None else round(x, 4)
 
 def load(m):
     D = page_data(get_bytes(m["page"]).decode("utf-8")) if "page" in m else json.loads(get_bytes(m["embed"]))
+    if "page" in m:
+        # Dec 12, 2026: the rate files number networks by the BUILD's list; a page deployed before networks were added has a
+        # shorter one (stopped this job Dec 9 to 11: "index 49 is out of bounds for axis 1 with size 42"). See page_sync.py.
+        try: E_ = json.loads(get_bytes(m["codes"][:-2] + "embed.json"))
+        except Exception as e: E_ = None; print(f"NOTE {m['name']}: no embed.json beside the rate files ({e}); using the page's own network list")
+        D, note = page_sync.use_build_lists(D, E_)
+        if note: print(f"NOTE {m['name']}: {note}")
     lines = sum(c.get("n", 0) for c in D["codes"].values()); have = sum(c in D["codes"] for c in FEATURED)
     if lines == 0 or have < 45:
         print(f"WARNING {m['name']}: {len(D['codes'])} codes, {lines} rate lines, {have} of 89 featured codes; skipped as a broken build"); return None
@@ -331,7 +342,9 @@ OUT = Path(ARGS.out); OUT.mkdir(parents=True, exist_ok=True)
 A, O, PR = [], {}, {}
 for k, m in MARKETS.items():
     t0 = time.time()
-    a, o, p = build(k, m)
+    try: a, o, p = build(k, m)
+    except IndexError as e:   # Dec 12, 2026: say which area and why, instead of a bare traceback
+        sys.exit(f"STOP {m['name']}: a rate file names a provider or network the area's lists do not have ({e}). The page (or embed.json) and the rate files are from different builds; nothing was written.")
     if a: A += a; O[k] = o; PR[k] = p
     print(f"  {k} took {round(time.time() - t0)} s", flush=True)
 # ---------- roll-ups (Nov 3) ----------
@@ -351,6 +364,7 @@ if KEPT and ARGS.kept_out:
     Path(ARGS.kept_out).mkdir(parents=True, exist_ok=True)
     np.savez_compressed(Path(ARGS.kept_out) / "kept.npz", **{f"{i}_{f}": KEPT[k][f] for i, k in enumerate(KEPT) for f in ("npi", "kind", "bits")})
     (Path(ARGS.kept_out) / "kept.json").write_text(json.dumps({"areas": list(KEPT), "nets": [[list(n) for n in KEPT[k]["nets"]] for k in KEPT],
+                                                               "dates": [KEPT[k]["dates"] for k in KEPT], "urls": [KEPT[k]["urls"] for k in KEPT],
                                                                "names": {k: MARKETS[k]["name"] for k in KEPT if k in MARKETS}}))
     print("membership saved for the national crosswalk:", len(KEPT), "areas")
 if KEPT:

@@ -133,6 +133,32 @@ jobs:
           path: out/xwalk
           retention-days: 2
 
+  directory:   # Dec 12, 2026 (Betsy): national provider-to-network list (dashboard/build_directory_us.py), from the same kept folder as the crosswalk. Saved as a download only; nothing is published by this job.
+    needs: [network]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: dashboard
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy==2.1.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: kept
+          path: out/kept
+      - name: National provider-to-network list
+        run: |
+          set -o pipefail
+          python dashboard/build_directory_us.py out/kept out/directory | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: directory
+          path: out/directory
+          retention-days: 14
+
   cash_oon:   # Oct 30, 2026: the control center's "Cash prices" and "Out of network" tabs (dashboard/build_cash_oon.py)
     runs-on: ubuntu-latest
     timeout-minutes: 90
