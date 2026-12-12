@@ -10,17 +10,38 @@ use_build_lists(D, E) fixes the one safe case: the page's list is the start of t
 the end) and both list the same providers. Then the build's network list, file dates and source links are used. In every other
 case D is returned unchanged and the caller stops with a plain message, because guessing which network a number means would
 put providers in the wrong network.
+
+Dec 12, 2026 (later the same day): the first version also required the same NUMBER of providers, and did nothing on the real
+DFW build. site/merge_build.py adds new networks AND providers new to the area at the end of the build's lists, so the build
+has more of both. Now the build's provider list is used too, when the page's providers are its start (same kind, in the same
+places). describe(D, E) prints the sizes, so a run that still stops says why.
 """
+
+
+def _kind(f): return f[2] if isinstance(f, (list, tuple)) and len(f) > 2 else None
+
+
+def describe(D, E):
+    """one line of sizes for the log: page vs build networks and providers, and where the two network lists first differ"""
+    if not E or "nets" not in E or "fac" not in E: return "no usable embed.json for this build"
+    a, b = D["nets"], E["nets"]; n = min(len(a), len(b))
+    diff = next((i for i in range(n) if a[i] != b[i]), None)
+    kd = next((i for i in range(min(len(D["fac"]), len(E["fac"]))) if _kind(D["fac"][i]) != _kind(E["fac"][i])), None)
+    return (f"page {len(a)} networks / {len(D['fac'])} providers; build {len(b)} networks / {len(E['fac'])} providers; "
+            f"network lists {'agree on the shared part' if diff is None else f'first differ at #{diff}'}; "
+            f"provider kinds {'agree on the shared part' if kd is None else f'first differ at #{kd}'}")
 
 
 def use_build_lists(D, E):
     """D: the page's data block; E: the same build's embed.json (or None). Returns (D, note); note is None when nothing changed."""
     if not E or "nets" not in E or "fac" not in E: return D, None
     have, new = D["nets"], E["nets"]
-    if len(new) <= len(have): return D, None
-    if new[:len(have)] != have: return D, None            # not just added at the end: do not guess
-    if len(E["fac"]) != len(D["fac"]): return D, None     # a different provider list: not the same build
-    D = dict(D); D["nets"] = new
+    if len(new) < len(have) or len(E["fac"]) < len(D["fac"]): return D, None    # the page has more than the build: not this case
+    if len(new) == len(have) and len(E["fac"]) == len(D["fac"]): return D, None  # nothing was added
+    if new[:len(have)] != have: return D, None                                   # not just added at the end: do not guess
+    if any(_kind(D["fac"][i]) != _kind(E["fac"][i]) for i in range(len(D["fac"]))): return D, None   # providers moved: do not guess
+    out = dict(D); out["nets"] = new; out["fac"] = E["fac"]
     for k in ("dates", "urls"):
-        if isinstance(E.get(k), list) and len(E[k]) == len(new): D[k] = E[k]
-    return D, f"the deployed page lists {len(have)} networks and the build lists {len(new)}; using the build's list (the first {len(have)} are the same)"
+        if isinstance(E.get(k), list) and len(E[k]) == len(new): out[k] = E[k]
+    return out, (f"the deployed page lists {len(have)} networks and {len(D['fac'])} providers, the build {len(new)} and {len(E['fac'])}; "
+                 f"using the build's lists (the page's are their start)")

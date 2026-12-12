@@ -54,14 +54,26 @@ def test_older_kept_folder_without_dates_still_builds(tmp_path):
     assert info["rows"] == 9 and info["with_file_date"] == 0 and info["with_source_url"] == 0
 
 
-def test_page_list_extended_only_when_networks_were_added_at_the_end():
-    D = {"nets": ["A|1", "B|2"], "fac": [1, 2, 3], "dates": ["d1", "d2"]}
-    E = {"nets": ["A|1", "B|2", "C|3"], "fac": [1, 2, 3], "dates": ["d1", "d2", "d3"], "urls": ["u1", "u2", "u3"]}
+def test_page_lists_extended_only_when_the_build_added_at_the_end():
+    fac = [["Hosp", "Dallas", "H"], ["Dr A", "Plano", "P"], ["ASC", "Irving", "A"]]
+    D = {"nets": ["A|1", "B|2"], "fac": fac, "dates": ["d1", "d2"], "codes": {"x": 1}}
+    more = fac + [["Dr New", "Frisco", "P"]]
+    # merge_build.py: new networks AND new providers, both added at the end (the real DFW case, Dec 9 to 12, 2026)
+    E = {"nets": ["A|1", "B|2", "C|3"], "fac": more, "dates": ["d1", "d2", "d3"], "urls": ["u1", "u2", "u3"]}
     D2, note = page_sync.use_build_lists(D, E)
-    assert D2["nets"] == E["nets"] and D2["dates"][2] == "d3" and D2["urls"][2] == "u3" and "2 networks" in note
-    assert D["nets"] == ["A|1", "B|2"]                                   # the caller's copy is not changed
-    for bad in ({"nets": ["B|2", "A|1", "C|3"], "fac": [1, 2, 3]},       # reordered: a number would mean another network
-                {"nets": ["A|1", "B|2", "C|3"], "fac": [1, 2]},          # another provider list
-                {"nets": ["A|1", "B|2"], "fac": [1, 2, 3]},              # nothing added
+    assert D2["nets"] == E["nets"] and len(D2["fac"]) == 4 and D2["dates"][2] == "d3" and D2["urls"][2] == "u3" and D2["codes"] == {"x": 1}
+    assert "2 networks and 3 providers" in note and "3 and 4" in note
+    assert D["nets"] == ["A|1", "B|2"] and len(D["fac"]) == 3             # the caller's copy is not changed
+    # networks added, same providers
+    assert page_sync.use_build_lists(D, {"nets": ["A|1", "B|2", "C|3"], "fac": fac})[0]["nets"][2] == "C|3"
+    # providers added, same networks (a rate row can name provider #3)
+    assert len(page_sync.use_build_lists(D, {"nets": ["A|1", "B|2"], "fac": more})[0]["fac"]) == 4
+    for bad in ({"nets": ["B|2", "A|1", "C|3"], "fac": more},                                   # networks reordered
+                {"nets": ["A|1", "B|2", "C|3"], "fac": [fac[1], fac[0], fac[2], more[3]]},      # providers moved (kinds differ)
+                {"nets": ["A|1", "B|2", "C|3"], "fac": fac[:2]},                                # build has fewer providers
+                {"nets": ["A|1"], "fac": more},                                                 # build has fewer networks
+                {"nets": ["A|1", "B|2"], "fac": fac},                                           # nothing added
                 None, {}):
         assert page_sync.use_build_lists(D, bad) == (D, None)
+    assert "page 2 networks / 3 providers; build 3 networks / 4 providers" in page_sync.describe(D, E)
+    assert "first differ at #0" in page_sync.describe(D, {"nets": ["B|2", "A|1"], "fac": fac})

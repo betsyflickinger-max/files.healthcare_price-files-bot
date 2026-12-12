@@ -165,6 +165,8 @@ def load(m):
         except Exception as e: E_ = None; print(f"NOTE {m['name']}: no embed.json beside the rate files ({e}); using the page's own network list")
         D, note = page_sync.use_build_lists(D, E_)
         if note: print(f"NOTE {m['name']}: {note}")
+        elif E_ is not None and (len(E_.get("nets", [])) != len(D["nets"]) or len(E_.get("fac", [])) != len(D["fac"])):
+            print(f"WARNING {m['name']}: the page and the build disagree and were NOT brought in step: {page_sync.describe(D, E_)}")
     lines = sum(c.get("n", 0) for c in D["codes"].values()); have = sum(c in D["codes"] for c in FEATURED)
     if lines == 0 or have < 45:
         print(f"WARNING {m['name']}: {len(D['codes'])} codes, {lines} rate lines, {have} of 89 featured codes; skipped as a broken build"); return None
