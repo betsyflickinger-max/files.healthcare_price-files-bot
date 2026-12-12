@@ -45,3 +45,10 @@ def use_build_lists(D, E):
         if isinstance(E.get(k), list) and len(E[k]) == len(new): out[k] = E[k]
     return out, (f"the deployed page lists {len(have)} networks and {len(D['fac'])} providers, the build {len(new)} and {len(E['fac'])}; "
                  f"using the build's lists (the page's are their start)")
+
+
+def same_lists(D, E):
+    """True when the page's network and provider lists are the build's (same networks in the same order, same number of
+    providers with the same kinds in the same places). False when there is no embed.json to compare with."""
+    if not E or "nets" not in E or "fac" not in E: return False
+    return D["nets"] == E["nets"] and len(D["fac"]) == len(E["fac"]) and all(_kind(a) == _kind(b) for a, b in zip(D["fac"], E["fac"]))

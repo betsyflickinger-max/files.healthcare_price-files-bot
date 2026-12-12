@@ -77,3 +77,15 @@ def test_page_lists_extended_only_when_the_build_added_at_the_end():
         assert page_sync.use_build_lists(D, bad) == (D, None)
     assert "page 2 networks / 3 providers; build 3 networks / 4 providers" in page_sync.describe(D, E)
     assert "first differ at #0" in page_sync.describe(D, {"nets": ["B|2", "A|1"], "fac": fac})
+
+
+def test_same_lists_is_true_only_for_the_same_build():
+    fac = [["Hosp", "Dallas", "H"], ["Dr A", "Plano", "P"]]
+    D = {"nets": ["A|1", "B|2"], "fac": fac}
+    assert page_sync.same_lists(D, {"nets": ["A|1", "B|2"], "fac": [list(f) for f in fac]})
+    assert not page_sync.same_lists(D, {"nets": ["B|2", "A|1"], "fac": fac})                       # another order (DFW, Dec 9 to 12, 2026)
+    assert not page_sync.same_lists(D, {"nets": ["A|1", "B|2", "C|3"], "fac": fac})                 # more networks
+    assert not page_sync.same_lists(D, {"nets": ["A|1", "B|2"], "fac": fac + [["X", "Y", "G"]]})    # more providers
+    assert not page_sync.same_lists(D, {"nets": ["A|1", "B|2"], "fac": [fac[1], fac[0]]})           # providers moved
+    assert not page_sync.same_lists(D, None) and not page_sync.same_lists(D, {})
+
