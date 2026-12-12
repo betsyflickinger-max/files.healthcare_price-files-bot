@@ -89,7 +89,7 @@ def gram(X, step=200_000):
 # A provider in two areas is counted once (union by NPI). Counts only: no prices at roll-up level (prices are compared
 # inside one area, where the market middle is the same for everyone).
 KEPT = {}
-def KEEP_AREA(key, m, D, nets, member, kinds):
+def KEEP_AREA(key, m, D, nets, member, kinds, net_files=None):
     if ARGS.only and not ARGS.rollups: return
     try: npis = json.loads(get_bytes(m["npis"]))
     except Exception as e: print(f"WARNING {m['name']}: no npis.json, left out of the roll-ups:", e); return
@@ -97,9 +97,12 @@ def KEEP_AREA(key, m, D, nets, member, kinds):
     ids = np.array([int(n) if str(n).isdigit() else -1 for n in npis], dtype=np.int64)
     keep = (ids > 0) & member.any(axis=1)
     KEPT[key] = {"npi": ids[keep], "kind": kinds[keep], "nets": [tuple(n) for n in nets], "bits": np.packbits(member[keep], axis=1),
-                 # Dec 12, 2026 (Betsy: national provider directory): each network's file date and source link, for build_directory_us.py
-                 "dates": D.get("dates") if isinstance(D.get("dates"), list) and len(D["dates"]) == len(nets) else None,
-                 "urls": D.get("urls") if isinstance(D.get("urls"), list) and len(D["urls"]) == len(nets) else None}
+                 # Dec 12, 2026 (Betsy: national provider directory): each network's newest file date and its source link, for
+                 # build_directory_us.py. The first version read D["dates"]/D["urls"] as one entry per network; they are not:
+                 # they are lists of distinct dates and links that each rate row points into (row[5], row[6]), so run
+                 # 48985173545 saved no date and 63 links for 34,043 networks. build() now notes the pairs each network's rows use.
+                 "dates": [f[0] for f in net_files] if net_files else None,
+                 "urls": [f[1] for f in net_files] if net_files else None}
 
 def rollup(key, name, keys, with_networks):
     parts = [KEPT[k] for k in keys if k in KEPT]
@@ -200,6 +203,7 @@ def build(key, m):
     nets = [n.split("|", 1) for n in D["nets"]]; NN = len(nets); NP = len(D["fac"])
     kinds = np.array([f[2] for f in D["fac"]])
     member = np.zeros((NP, NN), dtype=bool)
+    net_ev = [set() for _ in range(NN)]   # Dec 12, 2026: per network, the (date, link) list positions its rate rows point to
     # head-to-head counters per ordered pair (a, b): matched, a lower, same; ratios a/b collected for the middle
     big = NN > NET_PAIR_MAX
     if big: print(f"WARNING {m['name']}: {NN} networks (over {NET_PAIR_MAX}); network-by-network pairs and head-to-head prices left out, insurer pairs kept")
@@ -217,6 +221,7 @@ def build(key, m):
             fi = int(fi)
             for r in rows:
                 member[fi, r[0]] = True; net_codes[r[0]].add(code)
+                if len(r) > 6: net_ev[r[0]].add((r[5], r[6]))
                 if r[2] != 0 or not r[3] or r[3] <= 0 or r[3] >= 99999: continue
                 d = best[1 if r[1] == 1 else 0]; k = (fi, r[0])
                 if k not in d or r[3] < d[k]: d[k] = r[3]
@@ -284,7 +289,8 @@ def build(key, m):
         c = np.cumsum(h); i = int(np.searchsorted(c, (c[-1] + 1) // 2)); return 2 ** (i * BW - LIM)
     # ---------- pairs ----------
     overlap = []; label = {r["id"]: r["label"] for r in access}
-    KEEP_AREA(key, m, D, nets, member, kinds)   # Nov 3: kept (packed) for the Texas / National roll-ups
+    KEEP_AREA(key, m, D, nets, member, kinds,   # Nov 3: kept (packed) for the Texas / National roll-ups
+              [page_sync.newest_file(ev, D.get("dates") or [], D.get("urls") or []) for ev in net_ev])
     # Nov 3, 2026: shared counts for every pair at once from matrix products (was one pair at a time: 7.3M pairs for Michigan)
     for lvl in ("network", "insurer"):
         g = [x for x in sets if sets[x][0] == lvl]
