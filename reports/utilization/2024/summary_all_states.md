@@ -1,6 +1,6 @@
 # Proof a provider does the procedure: every state we cover, data year 2024
 
-Built 2026-10-31 by utilization/build_evidence.py (card #2). Counts only; used to confirm, never to exclude or rank by size.
+Built 2026-12-12 by utilization/build_evidence.py (card #2). Counts only; used to confirm, never to exclude or rank by size.
 Originals reused from storage (raw/utilization/, no new download).
 
 ## Files used (originals saved in storage, raw/utilization/)
@@ -83,4 +83,4 @@ States covered (51): AK, AL, AR, AZ, CA, CO, CT, DC, DE, FL, GA, HI, IA, ID, IL,
 | WV | 47,628 | 972 | 1,149 | 59,694 | 11,413 |
 | WY | 18,230 | 359 | 216 | 7,841 | 3,387 |
 
-Hospitals with a Medicare record but no NPI in CMS Hospital Enrollments (matched by CCN only), top 10 states: TX 13, AL 12, PA 11, CA 8, MN 7, NY 7, IL 5, ME 5, IN 5, MA 5
+Hospitals with a Medicare record but no NPI in CMS Hospital Enrollments (matched by CCN only), top 10 states: TX 13, AL 12, PA 11, CA 8, NY 7, MN 7, IL 5, MA 5, OH 5, IN 5
