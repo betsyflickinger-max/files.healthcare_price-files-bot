@@ -1,6 +1,6 @@
 # Card #2 preview: Illinois price pages, before and after
 
-Built 2026-11-10 by site/proof_preview.py. Nothing deployed. Proof data: Medicare 2024 + Medicaid 2023-2024 (Illinois). Order stays by price; proof only decides who is in the lowest-10 list. The highest 10 is unchanged.
+Built 2026-12-12 by site/proof_preview.py. Nothing deployed. Proof data: Medicare 2024 + Medicaid 2023-2024 (Illinois). Order stays by price; proof only decides who is in the lowest-10 list. The highest 10 is unchanged.
 
 ## Knee arthroscopy with meniscectomy (29881)
 
