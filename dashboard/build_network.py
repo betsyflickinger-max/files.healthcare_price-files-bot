@@ -163,10 +163,15 @@ def load(m):
         # shorter one (stopped this job Dec 9 to 11: "index 49 is out of bounds for axis 1 with size 42"). See page_sync.py.
         try: E_ = json.loads(get_bytes(m["codes"][:-2] + "embed.json"))
         except Exception as e: E_ = None; print(f"NOTE {m['name']}: no embed.json beside the rate files ({e}); using the page's own network list")
-        D, note = page_sync.use_build_lists(D, E_)
-        if note: print(f"NOTE {m['name']}: {note}")
-        elif E_ is not None and (len(E_.get("nets", [])) != len(D["nets"]) or len(E_.get("fac", [])) != len(D["fac"])):
-            print(f"WARNING {m['name']}: the page and the build disagree and were NOT brought in step: {page_sync.describe(D, E_)}")
+        # Dec 12, 2026 (third try, from run 48945994975's own numbers: "page 42 networks / 76116 providers; build 52 networks /
+        # 77067 providers; network lists first differ at #1"): the saved page is from a DIFFERENT build than site/every/CURRENT,
+        # in another order, so its lists cannot be stretched to fit. The rate files (t/) and npis.json read below are the
+        # current build's, and every_code.py / merge_build.py write them together with that build's embed.json. So when the
+        # page's lists are not the build's, the build's own embed.json is used whole, the way every other area is read.
+        if page_sync.same_lists(D, E_): pass
+        elif E_ is not None and "nets" in E_ and "fac" in E_ and "codes" in E_:
+            print(f"NOTE {m['name']}: the saved page is not from the current build ({page_sync.describe(D, E_)}); reading the current build's own lists (embed.json)")
+            D = E_
     lines = sum(c.get("n", 0) for c in D["codes"].values()); have = sum(c in D["codes"] for c in FEATURED)
     if lines == 0 or have < 45:
         print(f"WARNING {m['name']}: {len(D['codes'])} codes, {lines} rate lines, {have} of 89 featured codes; skipped as a broken build"); return None
