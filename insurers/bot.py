@@ -665,6 +665,8 @@ def fill(s3, b, now):
     env = {k: store.env(k) for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET",
                                      "DIGITALOCEAN_TOKEN", "BOT_GITHUB_TOKEN", "IA_ACCESS_KEY", "IA_SECRET_KEY",
                                      "STORAGE_ENDPOINT", "STORAGE_REGION")}
+    # Dec 12, 2026: rented machines too wait and retry on Backblaze's "SlowDown" in every script, not only bot/store.py's connection
+    env.update(AWS_RETRY_MODE="adaptive", AWS_MAX_ATTEMPTS="12")
     launched, stamp = [], now.strftime("%Y%m%d-%H%M")
     for i, (size, job) in enumerate(want, 1):
         name = f"{fleet.NAME}{fleet.mem_gb(size)}g-{stamp}-{i:02d}"

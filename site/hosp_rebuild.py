@@ -262,6 +262,7 @@ def userdata(scope, run_key, shard, shards, ref, v2):
     keys = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET", "STORAGE_ENDPOINT", "STORAGE_REGION",
             "DIGITALOCEAN_TOKEN"]
     env = "\n".join(f"export {k}='{''.join(os.environ.get(k, '').split())}'" for k in keys)
+    env += "\nexport AWS_RETRY_MODE='adaptive' AWS_MAX_ATTEMPTS='12'"   # Dec 12, 2026: wait and retry on Backblaze's "SlowDown" in every script
     return f"""#!/bin/bash
 exec > /root/boot.log 2>&1
 export DEBIAN_FRONTEND=noninteractive

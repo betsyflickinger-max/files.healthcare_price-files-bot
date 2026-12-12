@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retries when Backblaze answers "SlowDown". bot/store.py has done this since Nov 13; scripts that open their own connection used the default (a few quick tries, then give up).
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
 jobs:
   peek:
     runs-on: ubuntu-latest
