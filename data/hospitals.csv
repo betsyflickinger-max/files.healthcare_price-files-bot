@@ -898,7 +898,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 070027,MANCHESTER MEMORIAL HOSPITAL,MANCHESTER,CT,Acute Care Hospitals,,https://hartfordhealthcare.org/file%20library/price%20data/393859332_manchester-memorial-hospital_standardcharges.csv,raw/hospitals/2026-10/CT/eb8941ccd6e7_393859332_manchester-memorial-hospital_standardcharges.csv.zst,eb8941ccd6e724eb9e865095e036af1f71304e7b099fb5d0147b8ee75d3f6b2a,99080947,2026-10-05/nat,
 070028,ST VINCENT'S MEDICAL CENTER,BRIDGEPORT,CT,Acute Care Hospitals,stvincents.org,https://hartfordhealthcare.org/file%20library/price%20data/832550272_st_vincents_medical_center_standardcharges.csv,,,,,
 070029,BRISTOL HOSPITAL,BRISTOL,CT,Acute Care Hospitals,bristolhealth.org,https://sthpiprd.blob.core.windows.net/machine-readable-files/7807/060646559_bristol-hospital-inc_standardcharges.csv,,,,,web 2026-10-19
-070031,GRIFFIN HOSPITAL,DERBY,CT,Acute Care Hospitals,,,,,,,
+070031,GRIFFIN HOSPITAL,DERBY,CT,Acute Care Hospitals,griffinhealth.org,,,,,,osm 2026-12-13
 070033,DANBURY HOSPITAL,DANBURY,CT,Acute Care Hospitals,northwell.edu,,,,,,osm 2026-10-10
 070034,NORWALK HOSPITAL,NORWALK,CT,Acute Care Hospitals,nuvancehealth.org,,,,,,osm 2026-10-10
 070035,THE HOSPITAL OF CENTRAL CONNECTICUT,NEW BRITAIN,CT,Acute Care Hospitals,thocc.org,https://hartfordhealthcare.org/file%20library/price%20data/060646768_the_hospital_of_central_connecticut_standardcharges.csv,raw/hospitals/2026-10/CT/247bfa94c151_060646768_the_hospital_of_central_connecticut_standardcharges.csv.zst,247bfa94c15126c1c51a5bccf2778df7f433630400c751586cf169130a8a236a,48062108,2026-10-05/nat,
@@ -4264,7 +4264,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 373039,ASCENSION ST JOHN REHABILITATION HOSPITAL OF OWASS,OWASSO,OK,Inpatient Rehabilitation,,https://edge.sitecorecloud.io/encompasshee178-encompasshed9db-prodb258-07da/media/Project/EncompassHealth/encompasshealth/Files/1-price-transparency/474332576_Ascension-St-John-Rehabilitation-Hospital-an-affiliate-of-Encompass-Health-Owasso_standardcharges.csv,,,,,web 2026-10-14
 373300,J D MCCARTY CENTER FOR CHILDREN,NORMAN,OK,Childrens,jdmc.org,https://www.jdmc.org/736017987_jd-mccarty-center_standardcharges.csv,,,,,web 2026-10-19
 373303,"THE CHILDREN'S CENTER, INC",BETHANY,OK,Childrens,bethanychildrens.org,,,,,,web 2026-10-14
-374000,GRIFFIN MEMORIAL HOSPITAL,NORMAN,OK,Psychiatric,,,,,,,
+374000,GRIFFIN MEMORIAL HOSPITAL,NORMAN,OK,Psychiatric,griffinhealth.org,,,,,,guess 2026-12-13
 374001,NORTHWEST CENTER FOR BEHAVIORAL HEALTH (NCBH),FORT SUPPLY,OK,Psychiatric,,,,,,,
 374006,CARL ALBERT COMMUNITY MENTAL HEALTH CENTER,MCALESTER,OK,Psychiatric,,,,,,,
 374008,JIM TALIAFERRO COMM MENTAL HEALTH CTR,LAWTON,OK,Psychiatric,,,,,,,
