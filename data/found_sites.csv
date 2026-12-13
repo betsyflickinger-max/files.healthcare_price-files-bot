@@ -1,3 +1,1 @@
 ccn,name,city,state,type,domain,found_by,score,location,index_url,accepted
-070031,GRIFFIN HOSPITAL,DERBY,CT,Acute Care Hospitals,griffinhealth.org,osm,100,The Griffin Hospital,https://griffinhealth.org/cms-hpt.txt,yes
-374000,GRIFFIN MEMORIAL HOSPITAL,NORMAN,OK,Psychiatric,griffinhealth.org,guess,89,The Griffin Hospital,https://griffinhealth.org/cms-hpt.txt,yes
