@@ -19,6 +19,12 @@ Each company gets the best status any of its state companies has, in this order:
 Matching is by name within the same state (MLR and marketplace ids differ); every match is written to the output
 so it can be checked, and nothing is guessed: a company with no match stays "not searched".
 
+Dec 14, 2026: those statuses are about PRICE files only. Each company also gets three plain yes/no steps, so a
+company whose files we found but whose employers we never listed is visible (see EMPLOYER_PARENT below):
+  index_found       we know where its files are (reading, files found or broken)
+  prices_read       the bot reads its rate files (reading)
+  employers_listed  its index is run through the employer list (insurers/catalog.py -> insurers/employers.py)
+
 Run:  python insurers/coverage.py [--out DIR]
 Output: <out>/insurers.csv (one row per company), states.csv (one row per company x state), summary.json, report.md;
         copied to R2 bot/coverage/ and the control center (control/data/coverage_*.json) when R2 keys are set.
@@ -43,6 +49,15 @@ sys.path.insert(0, str(ROOT / "bot"))
 ORDER = ["reading", "files found", "broken", "portal only", "not found", "not searched"]
 DISTINCT = {"city", "northeastern", "western", "eastern", "southern", "northern", "central", "vip", "mutual", "life"}
 FOUND = {"found toc", "found file", "known (national insurer)", "already reading"}
+# Dec 14, 2026 (Betsy: "how did i make this big of a miss?"). The employer list (which employers use which insurer,
+# the Employer Plans page) is its own step: insurers/catalog.py reads an insurer's index for employer names and EINs,
+# and insurers/employers.py joins them to Form 5500. It was built for five insurers on Oct 16 and "catalogs for the
+# other Blue plans" stayed a note. The price-file statuses above read as "covered" the whole time. So the checklist
+# now says, per company, whether its employers are listed. Catalog key -> the company's name in insurers/mlr/parents.csv.
+# Adding an insurer to the catalog without a line here fails tests/test_coverage_employer_columns.py.
+EMPLOYER_PARENT = {"anthem": "Elevance Health (Anthem)", "uhc": "UnitedHealth Group", "cigna": "Cigna Group",
+                   "aetna": "CVS Health (Aetna)", "hcsc": "Health Care Service Corp (HCSC)"}
+INDEX_KNOWN = {"reading", "files found", "broken"}
 NOISE = r"\b(inc|incorporated|company|co|corp|corporation|of|the|insurance|ins|health|plan|plans|llc|d ?b ?a)\b"
 
 
@@ -55,6 +70,29 @@ def lives(r):
         return float(r.get("total_lives") or 0)
     except ValueError:
         return 0.0
+
+
+def employer_listed():
+    """Companies whose employers the Employer Plans join reads: in the catalog's settings AND in the join's list."""
+    import catalog
+    import employers
+    keys = set(catalog.INSURERS) & set(employers.INSURERS)
+    for k in sorted(keys - set(EMPLOYER_PARENT)):
+        print(f"employer list: catalog insurer '{k}' has no company name in EMPLOYER_PARENT, so it shows as not listed")
+    return {EMPLOYER_PARENT[k] for k in keys if k in EMPLOYER_PARENT}
+
+
+def steps(company, status, listed):
+    """The three yes/no steps for one company. Price files and the employer list are separate work."""
+    yn = lambda b: "yes" if b else "no"
+    return dict(index_found=yn(status in INDEX_KNOWN), prices_read=yn(status == "reading"),
+                employers_listed=yn(company in listed))
+
+
+def employer_gap(comp_rows):
+    """Companies whose files we know but whose employers are not listed, biggest first."""
+    return sorted((c for c in comp_rows if c["index_found"] == "yes" and c["employers_listed"] == "no"),
+                  key=lambda c: -c["members"])
 
 
 def read_list():
@@ -236,9 +274,11 @@ def main():
         c["counts"][x["status"]] += 1
         if ORDER.index(x["status"]) < ORDER.index(c["status"]):
             c["status"] = x["status"]
+    listed = employer_listed()
     comp_rows = [dict(company=c["company"], status=c["status"], members=c["members"], states=len(c["states"]),
                       state_companies=sum(c["counts"].values()),
-                      detail="; ".join(f"{k} {v}" for k, v in sorted(c["counts"].items(), key=lambda kv: ORDER.index(kv[0]))))
+                      detail="; ".join(f"{k} {v}" for k, v in sorted(c["counts"].items(), key=lambda kv: ORDER.index(kv[0]))),
+                      **steps(c["company"], c["status"], listed))
                  for c in comp.values()]
     comp_rows.sort(key=lambda c: (ORDER.index(c["status"]), -c["members"]))
     zero = sorted({r["parent_group"] for r in master} - set(comp))
@@ -251,6 +291,12 @@ def main():
                 members_total=tot_m,
                 state_companies_by_status={s: sum(1 for x in rows if x["status"] == s) for s in ORDER},
                 state_members_by_status={s: sum(x["members"] for x in rows if x["status"] == s) for s in ORDER})
+    gap = employer_gap(comp_rows)
+    summ["employer_lists"] = dict(
+        companies_listed=sum(1 for c in comp_rows if c["employers_listed"] == "yes"),
+        members_listed=sum(c["members"] for c in comp_rows if c["employers_listed"] == "yes"),
+        files_known_not_listed=len(gap), members_files_known_not_listed=sum(c["members"] for c in gap),
+        reading_not_listed=sum(1 for c in gap if c["prices_read"] == "yes"))
     for name, data, fields in (("insurers", comp_rows, list(comp_rows[0])), ("states", rows, list(rows[0]))):
         with open(f"{a.out}/{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fields)
@@ -268,7 +314,18 @@ def main():
           "| Status | Companies | Members | Share of members |", "|---|---|---|---|"]
     md += [f"| {s} | {summ['by_status'][s]} | {summ['members_by_status'][s]:,} | {pct(summ['members_by_status'][s])} |"
            for s in ORDER]
+    el = summ["employer_lists"]
     md += ["", "Members are insured lives from the MLR filings; self-funded employer plans are not in these counts.", "",
+           "## Employer lists (a separate step from price files)", "",
+           f"**{el['companies_listed']} of {len(comp_rows)}** companies have their employers listed (the Employer Plans "
+           f"page). For **{el['files_known_not_listed']}** more we know where the files are but have never pulled the "
+           f"employers out of the index; the bot already reads prices for {el['reading_not_listed']} of those.", "",
+           "The statuses above do not show this: a company can be \"reading\" and still have no employer list.", "",
+           "| Company | Price files | Members | States |", "|---|---|---|---|"]
+    md += [f"| {c['company']} | {c['status']} | {c['members']:,} | {c['states']} |" for c in gap[:40]]
+    if len(gap) > 40:
+        md += ["", f"{len(gap) - 40} more are in insurers.csv (employers_listed = no, index_found = yes)."]
+    md += ["",
            "## Companies still to find (biggest first)", "", "| Company | Status | Members | States |", "|---|---|---|---|"]
     md += [f"| {c['company']} | {c['status']} | {c['members']:,} | {c['states']} |"
            for c in sorted((c for c in comp_rows if c["status"] in ("portal only", "not found", "not searched", "broken")),
