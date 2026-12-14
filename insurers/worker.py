@@ -492,8 +492,12 @@ def queue_main():
         js = fleet.jobs(s3, B)
         cl = fleet.claims(s3, B)
         held = fleet.held_scopes(s3, B, js, machine_names())
+        # Dec 14, 2026 (Betsy OK'd): a rented machine takes only files that need its size (fleet.takes), so small
+        # files go to the smallest machines. Free GitHub machines and always-on servers still take anything that fits.
+        rented = not (os.environ.get("GHA_WORKER") or os.environ.get("WORKER_NAME"))
         cand = fleet.order([j for jid, j in js.items()
-                            if jid not in cl and j["scope"] not in held and j.get("mem", 8) <= who["mem"]
+                            if jid not in cl and j["scope"] not in held
+                            and (fleet.takes(j, who["mem"]) if rented else j.get("mem", 8) <= who["mem"])
                             and not (os.environ.get("GHA_WORKER") and (j.get("kind", "insurer") != "insurer" or j.get("nogha")))])
         if not os.environ.get("GHA_WORKER") and fleet.reserve_on(s3, B):   # Dec 9, 2026: DFW reserve (free GitHub machines cost nothing)
             cand = fleet.reserve_jobs(cand)
@@ -504,7 +508,7 @@ def queue_main():
         job = next((j for j in cand if fleet.claim(s3, B, j["id"], who)), None)
         if job is None:
             left = len([j for jid, j in js.items() if jid not in cl])
-            log(f"nothing left this machine can take ({done_n} files read; {left} unclaimed need a bigger machine "
+            log(f"nothing left this machine can take ({done_n} files read; {left} unclaimed need a different size machine "
                 f"or are held: {held or 'none held'})")
             return
         claimed_at = fleet.iso()

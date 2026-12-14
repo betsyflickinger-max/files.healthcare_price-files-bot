@@ -348,6 +348,16 @@ def order(js):
                                      -j.get("mem", 8), j.get("enqueued_at", "")))
 
 
+def takes(j, mem):
+    """Dec 14, 2026 (Betsy OK'd): may a RENTED machine with `mem` GB take job j? Only files that need its size: a
+    file that fits a machine half as big waits for that cheaper machine (the launcher rents each file the size it
+    asks for). On Dec 12, 18,661 of 18,720 waiting files needed only the smallest machine ($0.07 an hour) while 72 of
+    100 slots held the largest ($0.25 an hour), and large machines were reading small files. The live DFW board's
+    files (LIVE_SCOPES) are the exception: any machine that fits takes them, so DFW never waits for a new machine."""
+    need = j.get("mem", 8)
+    return need <= mem and (need * 2 > mem or j.get("scope") in LIVE_SCOPES)
+
+
 # ---- the launcher's side ----
 
 def reap(s3, b, all_jobs, all_claims, alive, results):
@@ -440,9 +450,9 @@ def plan(all_jobs, all_claims, held, machines, free, dedicated=(), reserve=False
     busy = {str(c.get("droplet_id")) for c in all_claims.values()}
     booting = sorted((m for m in machines if str(m[0]) not in busy and age_mins(m[2]) < BOOT_MINS),
                      key=lambda m: -mem_gb(m[3]))
-    for m in booting:  # each starting machine will take the biggest waiting job it can
+    for m in booting:  # each starting machine will take the biggest waiting job it can (fleet.takes)
         for j in waiting:
-            if j.get("mem", 8) <= mem_gb(m[3]):
+            if takes(j, mem_gb(m[3])):
                 waiting.remove(j)
                 break
     for mem in dedicated:  # an idle always-on server takes the biggest waiting job it can, within a couple of minutes
