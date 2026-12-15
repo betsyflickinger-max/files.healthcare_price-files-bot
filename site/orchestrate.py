@@ -64,8 +64,16 @@ def exists(k):
     try: s3.head_object(Bucket=B, Key=k); return True
     except Exception: return False
 def getj(k, default=None):
-    try: return json.loads(s3.get_object(Bucket=B, Key=k)['Body'].read())
-    except Exception: return default
+    # Dec 15, 2026 (Betsy OK): on Dec 11 Backblaze refused downloads (daily cap) and this returned the default for
+    # every error, so each build read "refused" as "no saved state" and saved a blank 'wait' state over its progress.
+    # Now only "file not found" (or a file that is not JSON) gives the default; any other storage error stops the run.
+    try: body = s3.get_object(Bucket=B, Key=k)['Body'].read()
+    except Exception as e:
+        code = str((getattr(e, 'response', None) or {}).get('Error', {}).get('Code', ''))
+        if code not in ('NoSuchKey', '404', 'NotFound'): raise
+        return default
+    try: return json.loads(body)
+    except ValueError: return default
 def putj(k, v): s3.put_object(Bucket=B, Key=k, Body=json.dumps(v, indent=1).encode())
 def ls(p): return [o['Key'] for pg in s3.get_paginator('list_objects_v2').paginate(Bucket=B, Prefix=p) for o in pg.get('Contents', [])]
 

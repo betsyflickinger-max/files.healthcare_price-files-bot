@@ -1,0 +1,63 @@
+name: Restore the Dec 11 records (one time)
+# Dec 15, 2026 (Betsy OK'd writing it). On Dec 11 a storage refusal blanked the bot's records of every area but DFW
+# and the saved state of the December state website builds. This puts the last good copies back from Backblaze's
+# older versions (kept about 30 days, so until about Jan 10, 2027). insurers/restore_dec11.py says exactly what it does.
+# "look" changes nothing. "restore" needs the typed confirmation. Runs on a free GitHub machine; rents nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "look = only show what would be put back (changes nothing). restore = put it back"
+        type: choice
+        options: [look, restore]
+        default: look
+      what:
+        description: "records = the bot's file records. builds = the state website builds' saved state"
+        type: choice
+        options: [both, records, builds]
+        default: both
+      areas:
+        description: "areas, comma-separated (blank = all 15; DFW is never touched)"
+        default: ""
+      tickets:
+        description: "restore only: remove = also take the restored files' waiting tickets out of the queue"
+        type: choice
+        options: [keep, remove]
+        default: keep
+      confirm:
+        description: "restore only: type exactly  restore dec 11"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restore-dec11
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      MODE: ${{ inputs.mode }}
+      WHAT: ${{ inputs.what }}
+      AREAS: ${{ inputs.areas }}
+      TICKETS: ${{ inputs.tickets }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python insurers/restore_dec11.py
