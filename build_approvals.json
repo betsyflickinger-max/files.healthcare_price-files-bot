@@ -17,6 +17,11 @@
   "usd": 150,
   "why": "Betsy OK'd up to $150 per new-state page build (Oct 23, 2026) so builds keep running while she's away"
  },
+ "stb4-2026-12": {
+  "usd": 100,
+  "ok_at": "2026-12-15 22:23",
+  "why": "Betsy OK'd $100 (Dec 15, 2026, 4:22 PM CT) for the Indiana, Kentucky and Ohio December build. It was restored on Dec 15 at the build step with its Dec 7 price hold (projected $43 and 29 more hours; no December OK was on file). Still under the monthly card limit (_card_cap) and the DFW reserve."
+ },
  "staz-2026-10": {
   "usd": 150,
   "why": "Betsy OK'd up to $150 per new-state page build (Oct 23, 2026) so builds keep running while she's away"
