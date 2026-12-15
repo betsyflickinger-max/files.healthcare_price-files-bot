@@ -89,3 +89,14 @@ def test_same_lists_is_true_only_for_the_same_build():
     assert not page_sync.same_lists(D, {"nets": ["A|1", "B|2"], "fac": [fac[1], fac[0]]})           # providers moved
     assert not page_sync.same_lists(D, None) and not page_sync.same_lists(D, {})
 
+
+def test_newest_file_takes_the_latest_date_and_its_own_link():
+    dates = ["2026-12-05", "2026-11-01", "2026-12-07"]          # a merged build's list is NOT in date order
+    urls = ["https://x/nov.json.gz", "https://x/dec5.json.gz", "https://x/dec7.json.gz"]
+    assert page_sync.newest_file({(1, 0), (0, 1), (2, 2)}, dates, urls) == ("2026-12-07", "https://x/dec7.json.gz")
+    assert page_sync.newest_file({(1, 0)}, dates, urls) == ("2026-11-01", "https://x/nov.json.gz")
+    assert page_sync.newest_file({(0, None)}, dates, urls) == ("2026-12-05", None)          # a date, no link
+    assert page_sync.newest_file({(None, 1)}, dates, urls) == (None, "https://x/dec5.json.gz")
+    assert page_sync.newest_file({(9, 9), (-1, -1), ("a", "b")}, dates, urls) == (None, None)   # outside the lists: not guessed
+    assert page_sync.newest_file(set(), dates, urls) == (None, None)
+

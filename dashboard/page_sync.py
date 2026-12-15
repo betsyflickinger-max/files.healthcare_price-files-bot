@@ -52,3 +52,18 @@ def same_lists(D, E):
     providers with the same kinds in the same places). False when there is no embed.json to compare with."""
     if not E or "nets" not in E or "fac" not in E: return False
     return D["nets"] == E["nets"] and len(D["fac"]) == len(E["fac"]) and all(_kind(a) == _kind(b) for a, b in zip(D["fac"], E["fac"]))
+
+
+def newest_file(pairs, dates, urls):
+    """pairs: the (date position, link position) pairs a network's rate rows carry; dates/urls: the build's lists they point
+    into. Returns (file date, source link) of the newest dated file, or (None, None) when no row names one. A position that
+    is missing or outside its list counts as not given: nothing is guessed."""
+    best = None
+    for pr in pairs:
+        di, ui = (pr[0], pr[1]) if isinstance(pr, (list, tuple)) and len(pr) > 1 else (None, None)
+        d = dates[di] if isinstance(di, int) and not isinstance(di, bool) and 0 <= di < len(dates) else None
+        u = urls[ui] if isinstance(ui, int) and not isinstance(ui, bool) and 0 <= ui < len(urls) else None
+        if not d and not u: continue
+        k = (str(d or ""), str(u or ""))
+        if best is None or k > best: best = k
+    return (best[0] or None, best[1] or None) if best else (None, None)
