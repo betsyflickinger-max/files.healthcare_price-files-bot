@@ -11,6 +11,8 @@ restore would put back. MODE=restore needs CONFIRM to be exactly "restore dec 11
   - records: puts back ONLY the rows that had a table on Dec 11 and have none now, and only when that table is still
     in storage (data/<area>/rates/<table>.parquet). Everything recorded since Dec 11 stays as it is,
   - builds: puts the Dec 11 state back, only where the current state is still blank,
+  - WHAT=tickets (added Dec 15, after the records were restored): takes the leftover tickets of files already read
+    out of the queue with no download; see leftover_tickets(). The older TICKETS=remove needs a download per ticket.
   - TICKETS=remove also takes the restored files' waiting tickets out of the queue (never one a machine holds), so
     they are not read again. Default is keep.
 DFW is never touched (its records are the DFW task's). Nothing is deleted except those queue tickets, and only when
@@ -52,6 +54,7 @@ START, END = "2026-12-11T18:00:00+00:00", "2026-12-12T12:00:00+00:00"
 CONFIRM = "restore dec 11"
 MARK = "restored from the Dec 11 record"
 BACKUP = "bot/restore-dec11/"
+TICKET_MIN_HOURS = 6
 Q, C = "bot/fleet/queue/", "bot/fleet/claims/"  # same as fleet.Q, fleet.C
 
 
@@ -113,6 +116,25 @@ def table_names(keys):
     return names
 
 
+def leftover_tickets(area, old, cur, queued, claimed, now, min_hours=TICKET_MIN_HOURS):
+    """Queue tickets left by the Dec 11 blanking: the file was read on Dec 11, its record says read again now (so
+    nothing is waiting on a read), no machine holds the ticket, and the ticket has not been written for `min_hours`
+    (the bot writes a ticket a few minutes before it saves the record as 'running'; a fresh ticket is left alone).
+    queued: {path: when last written}. claimed: paths under the claims folder. Returns the ticket paths."""
+    was = {r["slot"] for r in old if has_table(r)}
+    out = []
+    for r in cur:
+        k = f"{Q}{area}__{r.get('slot')}.json"
+        if r.get("slot") not in was or not has_table(r) or k not in queued:
+            continue
+        if f"{C}{area}__{r['slot']}.json" in claimed:
+            continue
+        if (now - queued[k]).total_seconds() < min_hours * 3600:
+            continue
+        out.append(k)
+    return out
+
+
 # ---- storage ----
 
 
@@ -137,6 +159,14 @@ def keys(s3, b, prefix):
     out = []
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=b, Prefix=prefix):
         out += [o["Key"] for o in page.get("Contents", [])]
+    return out
+
+
+def keys_when(s3, b, prefix):
+    """{path: when it was last written} for everything under a folder (a listing; nothing is downloaded)."""
+    out = {}
+    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=b, Prefix=prefix):
+        out.update({o["Key"]: o["LastModified"] for o in page.get("Contents", [])})
     return out
 
 
@@ -171,11 +201,11 @@ def main():
         )
     if (
         mode not in ("look", "restore")
-        or what not in ("records", "builds", "both")
+        or what not in ("records", "builds", "both", "tickets")
         or tickets not in ("keep", "remove")
     ):
         sys.exit(
-            "MODE is look or restore; WHAT is records, builds or both; TICKETS is keep or remove"
+            "MODE is look or restore; WHAT is records, builds, both or tickets; TICKETS is keep or remove"
         )
     if mode == "restore" and (env("CONFIRM") or "").strip() != CONFIRM:
         sys.exit(f"Nothing changed. To restore, type exactly: {CONFIRM}")
@@ -191,6 +221,33 @@ def main():
 
     def backup(key, body):
         s3.put_object(Bucket=b, Key=f"{BACKUP}{stamp}/{key}", Body=body)
+
+    if what == "tickets":
+        # Dec 15, 2026 (Betsy OK): the records are restored but about 9,900 of those files still have a ticket in
+        # the queue, and a machine reads any ticket it finds, whatever the record says. Take those tickets out with
+        # no download: on Backblaze a removal only hides the file, and the hidden copy is kept about 30 days.
+        queued, claimed = keys_when(s3, b, Q), set(keys(s3, b, C))
+        now, n_all = datetime.now(timezone.utc), 0
+        for a in areas:
+            key = f"bot/insurers/{a}/manifest.csv"
+            hit = size_drop(versions(s3, b, key), start, end, 0.7)
+            if not hit:
+                print(f"TICKETS {a}: records were not blanked on Dec 11. Left alone.")
+                continue
+            old, cur = read_rows(get(s3, b, key, hit[0][1])), read_rows(get(s3, b, key))
+            left = leftover_tickets(a, old, cur, queued, claimed, now)
+            mine = sum(1 for k in queued if k.startswith(f"{Q}{a}__"))
+            print(f"TICKETS {a}: {mine} in the queue; {len(left)} are leftovers of files already read.")
+            n_all += len(left)
+            if mode == "restore":
+                for k in left:
+                    s3.delete_object(Bucket=b, Key=k)
+                if left:
+                    print(f"    took {len(left)} tickets out of the queue")
+        verb = "Took out" if mode == "restore" else "Would take out"
+        print(f"\nTOTAL. {verb} {n_all} leftover tickets. Tickets a machine holds, tickets written in the last "
+              f"{TICKET_MIN_HOURS} hours, DFW's tickets and every other ticket are not touched.")
+        return
 
     total = {"rows": 0, "no_table": 0, "tickets": 0, "builds": 0}
     if what in ("records", "both"):
