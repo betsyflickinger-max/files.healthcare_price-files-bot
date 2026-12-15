@@ -2,24 +2,24 @@
   "_about": "Nov 1, 2026 (Betsy OK'd): hold the November rebuild of states already live so every machine and the card budget go to the states not live yet. Builds already under way when this went in carry on; any state build still at 'wait' stays there until every build below has finished its hospital step (published). It releases itself; set hold to false to release early. orchestrate_states.py month_hold(). Nov 7, 2026: an until_done entry 'dfw:<build id>' waits for that DFW Price Finder build to go live; 'release_by' (UTC) releases the hold on its own even if a listed build never finishes.",
   "hold": true,
   "until_done": [
-    "nc-storage-fix",
-    "st-2026-12",
-    "stct-2026-12",
-    "stil-2026-12",
-    "stn5-2026-12",
-    "star-2026-12",
-    "stb1-2026-12",
-    "stla-2026-12",
-    "stb4-2026-12",
-    "staz-2026-12",
-    "stc1-2026-12",
-    "stc2-2026-12",
-    "stc3-2026-12"
+    "files-first"
   ],
   "release_by": "2026-12-31T00:00",
-  "why": "Dec 11, 2026 (Betsy: 'Sure' to pausing North Carolina): the North Carolina December build (stnc-2026-12) was looping. Its 128 GB machines crashed on storage answering 'SlowDown: too many requests' and were rented again: 0 of 256 batches done, seven 'keeps restarting' issues (#1078 to #1084). Only nc is paused (pause_scopes). 'nc-storage-fix' in until_done is not a build: it never finishes, so the pause stays until hold is set to false (after the storage retry fix) or release_by. Every other December state build is listed in until_done only so this hold does not keep it waiting (a listed build is never held). DFW does not read this file. North Carolina's live pages stay up.",
+  "why": "Dec 15, 2026 (Betsy: 'instead of building state pages, can you dedicate all resources to reading all the files?'): every state page build is paused so the rented machines and the card go to reading insurer files. 'files-first' in until_done is not a build: it never finishes, so the pause stays until hold is set to false or release_by. All 13 state scopes are in pause_scopes, so a build at split or build stops and its machines are shut down (finished batches stay in storage; only the batch each machine was on is redone), and a build at 'wait' stays there because no December build id is in until_done any more. North Carolina stays paused as before (Dec 11). NOT covered: a build already at stage hosp (stb1, stla, staz, stc1, stc3): the hospital step (site/hosp_area.py) does not read this file. DFW is not a state build and is not touched. release_by is unchanged (Dec 31, 00:00 UTC = Dec 30, 6 PM CT).",
   "pause_scopes": [
-    "nc"
+    "s7",
+    "nc",
+    "ct",
+    "il",
+    "n5",
+    "ar",
+    "b1",
+    "la",
+    "b4",
+    "az",
+    "c1",
+    "c2",
+    "c3"
   ],
   "_history": [
     {
@@ -44,6 +44,29 @@
       ],
       "why": "Nov 7, 2026 (Betsy): the DFW November build (starts Nov 8) and then the Texas metros go first; the seven-state refresh (s7: Colorado, Georgia, Missouri still to publish; Tennessee, Oklahoma, Alabama, Mississippi already live for November) resumes now because it is nearly done. North Carolina (nc) and California (n5: the other five n5 states are live for November) wait until DFW is live, then run. Any November state build not started waits too.",
       "_released": "Nov 7, 2026, 9:05 AM CT (Betsy: 'get everything up to date'): released so North Carolina and California run now alongside DFW and Texas instead of waiting for DFW to go live."
+    },
+    {
+      "replaced": "2026-12-15",
+      "until_done": [
+        "nc-storage-fix",
+        "st-2026-12",
+        "stct-2026-12",
+        "stil-2026-12",
+        "stn5-2026-12",
+        "star-2026-12",
+        "stb1-2026-12",
+        "stla-2026-12",
+        "stb4-2026-12",
+        "staz-2026-12",
+        "stc1-2026-12",
+        "stc2-2026-12",
+        "stc3-2026-12"
+      ],
+      "release_by": "2026-12-31T00:00",
+      "why": "Dec 11, 2026 (Betsy: 'Sure' to pausing North Carolina): the North Carolina December build (stnc-2026-12) was looping. Its 128 GB machines crashed on storage answering 'SlowDown: too many requests' and were rented again: 0 of 256 batches done, seven 'keeps restarting' issues (#1078 to #1084). Only nc is paused (pause_scopes). 'nc-storage-fix' in until_done is not a build: it never finishes, so the pause stays until hold is set to false (after the storage retry fix) or release_by. Every other December state build is listed in until_done only so this hold does not keep it waiting (a listed build is never held). DFW does not read this file. North Carolina's live pages stay up.",
+      "pause_scopes": [
+        "nc"
+      ]
     }
   ]
 }
