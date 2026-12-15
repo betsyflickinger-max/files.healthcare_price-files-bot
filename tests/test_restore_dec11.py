@@ -113,3 +113,41 @@ def test_table_names_match_folders_and_files():
         ]
     )
     assert "2026-12-05_pl-4s" in names and "2026-12-05_pl-1if" in names
+
+
+def tk(area, slot):
+    return f"{R.Q}{area}__{slot}.json"
+
+
+NOW = t(15, 21)
+
+
+def test_a_leftover_ticket_of_a_file_already_read_is_taken_out():
+    old, cur = [row("a")], [row("a")]
+    assert R.leftover_tickets("ct", old, cur, {tk("ct", "a"): t(12, 3)}, set(), NOW) == [tk("ct", "a")]
+
+
+def test_a_ticket_for_a_file_still_waiting_to_be_read_stays():
+    old, cur = [row("a")], [row("a", status="running")]
+    assert R.leftover_tickets("ct", old, cur, {tk("ct", "a"): t(12, 3)}, set(), NOW) == []
+
+
+def test_a_ticket_a_machine_holds_stays():
+    old, cur = [row("a")], [row("a")]
+    held = {f"{R.C}ct__a.json"}
+    assert R.leftover_tickets("ct", old, cur, {tk("ct", "a"): t(12, 3)}, held, NOW) == []
+
+
+def test_a_ticket_written_in_the_last_hours_stays():
+    old, cur = [row("a")], [row("a")]
+    assert R.leftover_tickets("ct", old, cur, {tk("ct", "a"): t(15, 20)}, set(), NOW) == []
+
+
+def test_a_ticket_for_a_file_that_was_not_read_on_dec_11_stays():
+    old, cur = [row("a", status="failed", table="")], [row("a")]
+    assert R.leftover_tickets("ct", old, cur, {tk("ct", "a"): t(12, 3)}, set(), NOW) == []
+
+
+def test_another_areas_ticket_with_the_same_file_name_stays():
+    old, cur = [row("a")], [row("a")]
+    assert R.leftover_tickets("ct", old, cur, {tk("dfw", "a"): t(12, 3), tk("n5", "a"): t(12, 3)}, set(), NOW) == []

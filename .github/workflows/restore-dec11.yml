@@ -12,9 +12,9 @@ on:
         options: [look, restore]
         default: look
       what:
-        description: "records = the bot's file records. builds = the state website builds' saved state"
+        description: "records = the bot's file records. builds = the state builds' saved state. tickets = leftover queue tickets of files already read (no downloads)"
         type: choice
-        options: [both, records, builds]
+        options: [both, records, builds, tickets]
         default: both
       areas:
         description: "areas, comma-separated (blank = all 15; DFW is never touched)"
