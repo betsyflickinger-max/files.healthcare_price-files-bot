@@ -1,0 +1,94 @@
+<!-- Control center: "Coverage" tab (Dec 14, 2026). Added by site/control_coverage.py; data from insurers/coverage.py in storage control/data/coverage_insurers.json -->
+<style>
+.cov [hidden]{display:none!important}
+.cov{display:flex;flex-direction:column;gap:var(--cds-gap-xl)}
+.cov h2{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0;text-wrap:balance}
+.cov h3{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0}
+.cov p{margin:0;max-width:72ch;line-height:1.55}
+.cov .sec{display:flex;flex-direction:column;gap:var(--cds-gap-md)}
+.cov .note{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);max-width:80ch;line-height:1.5}
+.cov .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:var(--cds-gap-md)}
+.cov .tile{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-md)}
+.cov .tile .lab{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.cov .tile .big{font-family:var(--font-anthropic-serif);font-size:24px;font-variant-numeric:tabular-nums}
+.cov .tile .sub{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.cov .tile.warn{border-width:2px}
+.cov .ctrl{display:flex;flex-wrap:wrap;gap:var(--cds-gap-sm);align-items:center}
+.cov .ctrl label{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.cov select,.cov input[type=search]{font:inherit;font-size:var(--cds-font-size-caption);padding:var(--cds-pad-xs) var(--cds-pad-sm);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);background:var(--color-bg);color:var(--color-fg);max-width:100%}
+.cov select:focus-visible,.cov input:focus-visible,.cov a:focus-visible{outline:2px solid var(--color-fg);outline-offset:1px}
+.cov .wrap{overflow-x:auto;border:1px solid var(--color-border-line);border-radius:var(--cds-radius)}
+.cov table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption)}
+.cov th,.cov td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--color-border-line);vertical-align:top}
+.cov th{position:sticky;top:0;background:var(--color-panel);font-weight:var(--cds-font-weight-medium)}
+.cov td.num,.cov th.num{text-align:right;font-variant-numeric:tabular-nums}
+.cov tr:last-child td{border-bottom:0}
+.cov .no{font-weight:var(--cds-font-weight-medium)}
+</style>
+<script>
+(function () {
+  // Reads the daily checklist (insurers/coverage.py). Price files and the employer list are separate steps:
+  // "reading" says the bot reads a company's prices, not that its employers were pulled out of its index.
+  let loaded = false, data = null;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const num = (n) => (n == null || isNaN(n) ? '' : Number(n).toLocaleString('en-US'));
+  const yn = (v) => (v === 'yes' ? 'Yes' : v === 'no' ? '<span class="no">No</span>' : 'not in today\'s file');
+  function tile(lab, big, sub, warn) {
+    return '<div class="tile' + (warn ? ' warn' : '') + '"><div class="lab">' + esc(lab) + '</div><div class="big">' + esc(big) + '</div><div class="sub">' + esc(sub || '') + '</div></div>';
+  }
+  function rowsHtml(rows, full) {
+    return rows.map((c) => '<tr><td>' + esc(c.company) + '</td><td>' + esc(c.status) + '</td>' +
+      (full ? '<td>' + yn(c.index_found) + '</td><td>' + yn(c.prices_read) + '</td><td>' + yn(c.employers_listed) + '</td>' : '') +
+      '<td class="num">' + num(c.members) + '</td><td class="num">' + num(c.states) + '</td></tr>').join('');
+  }
+  function drawAll() {
+    const el = document.getElementById('cov-all'); if (!el || !data) return;
+    const f = document.getElementById('cov-filter').value, q = document.getElementById('cov-q').value.trim().toLowerCase();
+    const rows = data.companies.filter((c) => (f === 'all' || (f === 'gap' ? c.index_found === 'yes' && c.employers_listed === 'no' : f === 'listed' ? c.employers_listed === 'yes' : c.status === f)) &&
+      (!q || String(c.company).toLowerCase().includes(q)));
+    el.innerHTML = rowsHtml(rows, true) || '<tr><td colspan="7">No companies match.</td></tr>';
+    document.getElementById('cov-count').textContent = rows.length + ' of ' + data.companies.length + ' companies';
+  }
+  function draw() {
+    const pg = document.getElementById('pg-coverage'); if (!pg) return;
+    if (!data) { pg.innerHTML = '<div class="cov"><p>Loading the coverage checklist...</p></div>'; return; }
+    if (data.error) { pg.innerHTML = '<div class="cov"><h2>Insurer coverage</h2><p>The checklist could not be loaded (' + esc(data.error) + '). It is rebuilt every day at 10:17 AM Central; the same numbers are on the Coverage checklist run on GitHub.</p></div>'; return; }
+    const s = data.summary || {}, by = s.by_status || {}, el = s.employer_lists, comps = data.companies || [];
+    const gap = comps.filter((c) => c.index_found === 'yes' && c.employers_listed === 'no').sort((a, b) => b.members - a.members);
+    const known = (by['reading'] || 0) + (by['files found'] || 0) + (by['broken'] || 0);
+    let h = '<div class="cov"><div class="sec"><h2>Insurer coverage</h2>' +
+      '<p>Every insurer on the federal list, and where we stand on each. Two separate steps: reading a company\'s <b>price files</b>, and pulling its <b>employers</b> out of its index for the Employer Plans page. A company can be "reading" and still have no employer list.</p>' +
+      '<div class="note">Built ' + esc(s.built || '?') + ' by the daily Coverage checklist job. Source: ' + esc(s.source || 'federal Medical Loss Ratio filings') + '. Members are insured lives; self-funded employer plans are not in these counts.</div></div>';
+    h += '<div class="tiles">' + tile('Companies on the list', num(s.companies), 'with members') + tile('Price files being read', num(by['reading']), 'on a pick list') +
+      tile('Files found, not read', num(by['files found']), 'we know where they are') + tile('Not found or not searched', num((by['not found'] || 0) + (by['not searched'] || 0) + (by['portal only'] || 0)), 'includes portal only') +
+      (el ? tile('Employers listed', num(el.companies_listed) + ' of ' + num(s.companies), 'on the Employer Plans page') +
+        tile('Files known, employers NOT listed', num(el.files_known_not_listed), num(el.reading_not_listed) + ' of them already read for prices', true)
+        : tile('Employer lists', 'not in today\'s file', 'shows after the next daily run')) + '</div>';
+    h += '<div class="sec"><h3>Files known, employers never pulled out (' + gap.length + ' of ' + known + ')</h3>' +
+      '<p>Biggest first. For each of these we know where the index file is. Nobody has run it through the employer list yet.</p>' +
+      '<div class="wrap"><table><thead><tr><th>Company</th><th>Price files</th><th class="num">Members</th><th class="num">States</th></tr></thead><tbody>' +
+      (rowsHtml(gap, false) || '<tr><td colspan="4">None. Every company with known files has its employers listed.</td></tr>') + '</tbody></table></div></div>';
+    h += '<div class="sec"><h3>Every company</h3><div class="ctrl"><label for="cov-filter">Show</label><select id="cov-filter">' +
+      '<option value="all">All companies</option><option value="gap">Files known, employers not listed</option><option value="listed">Employers listed</option>' +
+      ['reading', 'files found', 'broken', 'portal only', 'not found', 'not searched'].map((x) => '<option value="' + x + '">Price files: ' + x + '</option>').join('') +
+      '</select><label for="cov-q">Find</label><input type="search" id="cov-q" placeholder="company name"><span class="note" id="cov-count"></span></div>' +
+      '<div class="wrap"><table><thead><tr><th>Company</th><th>Price files</th><th>Index found</th><th>Prices read</th><th>Employers listed</th><th class="num">Members</th><th class="num">States</th></tr></thead><tbody id="cov-all"></tbody></table></div></div></div>';
+    pg.innerHTML = h;
+    document.getElementById('cov-filter').addEventListener('change', drawAll);
+    document.getElementById('cov-q').addEventListener('input', drawAll);
+    drawAll();
+  }
+  window.COVTAB = {
+    show() {
+      draw();
+      if (loaded) return;
+      loaded = true;
+      fetch('/control/api/data/coverage_insurers', {cache: 'no-store', credentials: 'same-origin'})
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then((j) => { const d = j && j.companies ? j : (j && j.data) || {}; data = d.companies ? d : {error: 'the file has no company list'}; draw(); })
+        .catch((e) => { data = {error: e.message}; loaded = false; draw(); });
+    },
+  };
+})();
+</script>
+<!-- /coverage tab -->
