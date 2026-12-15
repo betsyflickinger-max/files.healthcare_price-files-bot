@@ -33,10 +33,22 @@ def exists(s3, bucket, key):
         return False
 
 
+def missing(e):
+    """True only when storage says the file is not there. A refusal (daily cap, 403), a slowdown or a dropped
+    connection is NOT "not there"."""
+    err = (getattr(e, "response", None) or {}).get("Error", {})
+    return str(err.get("Code", "")) in ("NoSuchKey", "404", "NotFound")
+
+
 def read_csv(s3, bucket, key):
+    # Dec 15, 2026 (Betsy OK): on Dec 11 Backblaze refused downloads (daily cap) and this returned [] for every
+    # storage error, so the bot read "refused" as "no records yet", marked every file of every area as new and
+    # saved that over its records. Now only "file not found" means no records; any other error stops the run.
     try:
         body = s3.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
-    except ClientError:
+    except ClientError as e:
+        if not missing(e):
+            raise
         return []
     return list(csv.DictReader(io.StringIO(body)))
 
