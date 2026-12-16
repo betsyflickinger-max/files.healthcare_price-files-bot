@@ -1,0 +1,78 @@
+name: Marketplace directory files (insurers' own) -> storage + tables
+
+# Dec 16, 2026 (Betsy: yes to one snapshot, packed, tables built in the same job, "i want all 50+ states").
+# directory/marketplace_files.py opens every insurer index address on the CMS marketplace lists (this year's, then any
+# address only on the three earlier lists), saves each provider file and plan file as served (packed), builds the tables,
+# and counts plans and provider records by state. Drug-list files are not pulled. No prices are in these files.
+# Polite by design: one request at a time per website with a pause; a website that refuses 3 times in a row is left alone.
+# MANUAL ONLY, and nothing downloads until someone starts it. Free GitHub machines; it rents nothing.
+# Storage: at least 91 GB as served before packing (Dec 16 sizing); Backblaze charges $6.95 per TB per 30 days.
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Plan year"
+        default: "2026"
+      only:
+        description: "Only index addresses containing this (blank = all)"
+        default: ""
+      max_files:
+        description: "Files per index, for a small first run (0 = all)"
+        default: "0"
+      dry:
+        description: "Download and read; save nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: marketplace-directory-files
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+  R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+  STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+  STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+  R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+  R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+  R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        batch: [0, 1, 2, 3, 4, 5]      # split by website, so one website is never asked by two machines
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyarrow
+      - env:
+          YEAR: ${{ inputs.year || '2026' }}
+          ONLY: ${{ inputs.only || '' }}
+          MAX_FILES: ${{ inputs.max_files || '0' }}
+          DRY: ${{ inputs.dry && '--dry' || '' }}
+        run: python directory/marketplace_files.py --year "$YEAR" --batch "${{ matrix.batch }}/6" --only "$ONLY" --max-files "$MAX_FILES" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
+  summary:
+    needs: pull
+    if: ${{ always() && !inputs.dry }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyarrow
+      - run: python directory/marketplace_files.py --year "${{ inputs.year || '2026' }}" --summary | tee -a "$GITHUB_STEP_SUMMARY"
