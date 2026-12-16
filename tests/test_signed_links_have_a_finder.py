@@ -54,13 +54,20 @@ def test_every_signed_link_has_a_finder():
     assert bare == []
 
 
+RESPLIT = "_000005022_in-network-rates_"  # Minnesota's Easy Compare went from 22 parts to 23: its own test below
+
+
 def fixed():
-    return [(f, r) for f, r in rows() if any(h in r["current_url"] for h in HOSTS)]
+    return [
+        (f, r)
+        for f, r in rows()
+        if any(h in r["current_url"] for h in HOSTS) and RESPLIT not in r["current_url"]
+    ]
 
 
 def test_the_rows_found_on_dec_16_read_the_table_of_contents():
     got = fixed()
-    assert len(got) == 277
+    assert len(got) == 255
     for f, r in got:
         assert r["finder"] == "toc_match", (f, r["slot"])
         loc, pat = r["finder_arg"].split("|", 1)
@@ -258,3 +265,26 @@ def test_new_rows_from_oklahomas_index():
             re.search(pat, r["current_url"]) and "BlueCard file" in r["network_label"]
         )
         assert not r["current_table"]  # never read: the bot fills this in
+
+
+# Dec 16, 2026: Minnesota re-split Blue Plus Easy Compare (5022) from 22 parts into 23. A row asks for one exact
+# part of an exact total, so a re-split shows up as "not in the insurer's table of contents" instead of a part
+# going missing quietly. The 22 rows now ask for "_of_23" and part 23 has its own row.
+def test_minnesota_easy_compare_has_all_23_parts(monkeypatch):
+    got = [r for _, r in rows() if RESPLIT in r["current_url"]]
+    assert len(got) == 23 and len({r["slot"] for r in got}) == 23
+    base = "https://mrfdata.hmhs.com/files/720/mn/inbound/local/inn/2026-11-28_000005022_in-network-rates_"
+    listed = [f"{base}{i:02d}_of_23.json.gz" for i in range(1, 24)]
+    toc = json.dumps(
+        {
+            "reporting_structure": [
+                {"in_network_files": [{"location": u} for u in listed]}
+            ]
+        }
+    )
+    monkeypatch.setattr(find_links, "_toc_url", lambda loc, today: loc)
+    monkeypatch.setattr(find_links, "_get", lambda url, toc=toc, **kw: toc)
+    found = {
+        find_links.find(r, date(2026, 12, 16), date(2026, 9, 1))["url"] for r in got
+    }
+    assert found == set(listed)
