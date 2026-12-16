@@ -219,7 +219,7 @@ def test_kansas_files_listed_by_oklahoma_are_found_there(monkeypatch):
     for code in ("150_20L0", "150_20K0"):
         assert (
             urlparse(via[code]["finder_arg"].split("|", 1)[0]).hostname
-            == "mrf.secure.bcbsks.com"
+            == "raw.githubusercontent.com"  # Dec 16, 2026: the copy Betsy downloaded by hand (Kansas's index refuses the bot)
         )
 
 
@@ -288,3 +288,17 @@ def test_minnesota_easy_compare_has_all_23_parts(monkeypatch):
         find_links.find(r, date(2026, 12, 16), date(2026, 9, 1))["url"] for r in got
     }
     assert found == set(listed)
+
+
+def test_kansas_by_hand_copy_holds_its_two_own_files_with_a_live_signature():
+    """Dec 16, 2026: Kansas's own index refuses the bot, so Solutions Choice and Solutions Cap read the copy Betsy
+    downloaded by hand (insurers/toc_by_hand/). The copy must really list both files, and the rows must point at it."""
+    body = (ROOT / "insurers" / "toc_by_hand" / "bcbs-kansas_own-files.json").read_text()
+    rows_ = {c: r for r in kansas() for c in ("150_20L0", "150_20K0") if f"_{c}_" in r["current_url"]}
+    assert len(rows_) == 2
+    for code, r in rows_.items():
+        loc, pat = r["finder_arg"].split("|", 1)
+        assert loc.endswith("/insurers/toc_by_hand/bcbs-kansas_own-files.json")
+        hits = [u for u in re.findall(r'"location"\s*:\s*"([^"]+)"', body) if re.search(pat, u.split("?")[0])]
+        assert len(hits) == 1 and f"_{code}_" in hits[0] and "Signature=" in hits[0]
+        assert int(re.search(r"Expires=(\d+)", hits[0]).group(1)) > 1797400000  # signed past Dec 16, 2026
