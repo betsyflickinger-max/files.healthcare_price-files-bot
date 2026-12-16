@@ -10,6 +10,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "insurers"))
@@ -170,7 +171,11 @@ def test_a_supplement_file_is_not_taken_for_the_main_file():
 # (Betsy remembered this), so the two Kansas files found there are read from Oklahoma's index. The other two
 # (150_20L0, 150_20K0) are not in it and still depend on Kansas's index.
 def kansas():
-    return [r for _, r in rows() if "bcbsks.mrf.bcbs.com" in r["current_url"]]
+    return [
+        r
+        for _, r in rows()
+        if urlparse(r["current_url"]).hostname == "bcbsks.mrf.bcbs.com"
+    ]
 
 
 def test_kansas_files_listed_by_oklahoma_are_found_there(monkeypatch):
@@ -205,4 +210,7 @@ def test_kansas_files_listed_by_oklahoma_are_found_there(monkeypatch):
         out = find_links.find(via[code], date(2026, 12, 16), date(2026, 10, 1))
         assert out["found"] and out["url"] == new + "?Expires=9&Signature=new"
     for code in ("150_20L0", "150_20K0"):
-        assert "bcbsks.com" in via[code]["finder_arg"].split("|", 1)[0]
+        assert (
+            urlparse(via[code]["finder_arg"].split("|", 1)[0]).hostname
+            == "mrf.secure.bcbsks.com"
+        )
