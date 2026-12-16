@@ -31,3 +31,27 @@ def test_every_area_with_unitedhealthcare_has_the_optum_behavioral_file():
         assert len({x["slot"] for x in rows}) == len(rows), f.name
         seen += 1
     assert seen == 14
+
+
+def test_every_area_with_oscar_has_both_oscar_optum_behavioral_files():
+    """Oscar's December 2026 index lists its two Optum behavioral files under all 20 of its issuer ids, so
+    they are national. Until Dec 16, 2026 only the DFW list had them."""
+    seen = 0
+    for f in LISTS:
+        if "skipil" in f.name:
+            continue
+        with open(f, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        if not any(r["insurer"] == "Oscar" for r in rows):
+            continue
+        obh = [r for r in rows if r["slot"].startswith("oscar-optum-behavioral-")]
+        assert sorted(r["slot"] for r in obh) == [
+            "oscar-optum-behavioral-2014-mrrf-zip",
+            "oscar-optum-behavioral-2015-mrrf-zip",
+        ], f.name
+        for r in obh:
+            assert r["enabled"] == "yes" and r["finder"] == "toc_match", f.name
+            assert "_OBH_MRRF_PRD_" in r["finder_arg"], f.name
+        assert len({x["slot"] for x in rows}) == len(rows), f.name
+        seen += 1
+    assert seen == 8
