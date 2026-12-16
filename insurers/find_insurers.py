@@ -188,6 +188,26 @@ def admin_targets(min_plans):
     return sorted(out, key=lambda x: -x["_size"])
 
 
+def error_targets(prev_rows, who, want=()):
+    """Dec 16, 2026 (Betsy OK): the rows on file marked "error", for --retry-errors. An error is a search that never got
+    an answer, not an answer, so it is searched again on its own: 103 rows sat at "error" since Oct 14 and Oct 22 because
+    the only retry switch also re-searched every "not found" row, and an administrator that errored was no longer
+    "not searched" on the administrators' list. Built from the file itself, so it needs no list from storage."""
+    own = {"admins": "Form 5500 administrator", "mlr": "MLR filing"}
+    out = []
+    for r in prev_rows:
+        src = r.get("source") or ""
+        if r.get("result") != "error" or (want and r["state"] not in want):
+            continue
+        if (src != own[who]) if who in own else (src in own.values()):
+            continue
+        t = dict(state=r["state"], issuer_id=r.get("issuer_id") or "", issuer=r["issuer"], source=src)
+        if src == own["admins"]:
+            t["_kind"] = "admin"
+        out.append(t)
+    return out
+
+
 NET_URLS = {}   # (state, issuer_id) -> network web links from CMS's network file
 
 
@@ -448,6 +468,7 @@ def main():
     ap.add_argument("--no-sbe", action="store_true")
     ap.add_argument("--retry-not-found", action="store_true", help="search again insurers not found / portal only")
     ap.add_argument("--escalate", action="store_true", help="use the stronger model (ESCALATE_MODEL) for those retries")
+    ap.add_argument("--retry-errors", action="store_true", help="search again only the rows on file marked 'error'")
     ap.add_argument("--who", default="marketplace", choices=("marketplace", "mlr", "admins"),
                     help="marketplace insurers (default), every MLR company with members, or Form 5500 administrators")
     ap.add_argument("--min-plans", type=int, default=5, help="--who admins: administrators on at least this many plans")
@@ -456,7 +477,11 @@ def main():
         sys.exit("ANTHROPIC_API_KEY is not set")
     want = {s.strip().upper() for s in a.states.split(",") if s.strip()}
     prev = {(r["state"], r["issuer"].lower()): r for r in csv.DictReader(open(OUT, encoding="utf-8"))} if OUT.exists() else {}
-    if a.who == "mlr":
+    if a.retry_errors:
+        targets = error_targets(prev.values(), a.who, want)
+        if a.who == "marketplace":
+            puf_network_urls()
+    elif a.who == "mlr":
         targets = mlr_targets()
     elif a.who == "admins":
         targets = admin_targets(a.min_plans)
@@ -491,7 +516,7 @@ def main():
         p = prev.get(k, {})
         if p.get("result", "").startswith("found") or p.get("result") in ("already reading", "known (national insurer)"):
             continue
-        if p.get("searched_at", "") >= cut:
+        if p.get("searched_at", "") >= cut and not a.retry_errors:
             if not (a.retry_not_found and p.get("result") in ("not found", "portal only", "held", "error")):
                 continue
             t = dict(t, _escalate=a.escalate, _prior="; ".join(x for x in (p.get("price_page", ""), p.get("url", ""),

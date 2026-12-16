@@ -18,6 +18,10 @@ on:
         description: "Search again insurers not found or portal-only (browser layer, network links)"
         type: boolean
         default: false
+      retry_errors:
+        description: "Search again only the rows marked 'error' (a search that never got an answer)"
+        type: boolean
+        default: false
       escalate:
         description: "Use a stronger model for those retries (costs more)"
         type: boolean
@@ -63,7 +67,7 @@ jobs:
       - name: Search
         run: |
           python insurers/find_insurers.py --states "${{ inputs.states }}" --limit "${{ inputs.limit || '0' }}" \
-            ${{ inputs.retry_not_found && '--retry-not-found' || '' }} ${{ inputs.escalate && '--escalate' || '' }} --who "${{ inputs.who || 'marketplace' }}" | tee out.txt
+            ${{ inputs.retry_not_found && '--retry-not-found' || '' }} ${{ inputs.escalate && '--escalate' || '' }} ${{ inputs.retry_errors && '--retry-errors' || '' }} --who "${{ inputs.who || 'marketplace' }}" | tee out.txt
           grep "^done" out.txt >> "$GITHUB_STEP_SUMMARY" || true
       - name: Save to main
         if: always()
