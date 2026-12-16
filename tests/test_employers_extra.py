@@ -1,0 +1,80 @@
+"""Employer lists for insurers beyond the five (Dec 16, 2026): which links are read, and what gets saved."""
+import csv
+import gzip
+import io
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "insurers"))
+import catalog  # noqa: E402
+import employers_extra as ex  # noqa: E402
+
+TOC = json.dumps({
+    "reporting_entity_name": "Small Blue", "reporting_entity_type": "health insurance issuer", "last_updated_on": "2026-12-01",
+    "version": "1.0.0",
+    "reporting_structure": [
+        {"reporting_plans": [
+            {"plan_name": "ACME PPO", "plan_id_type": "EIN", "plan_id": "12-3456789", "plan_market_type": "group",
+             "plan_sponsor_name": "ACME INC", "issuer_name": "Small Blue"},
+            {"plan_name": "Silver 1", "plan_id_type": "HIOS", "plan_id": "12345TX0010001", "plan_market_type": "individual"}],
+         "in_network_files": [{"description": "PPO", "location": "https://x.test/2026-12-01_small-blue_ppo_in-network-rates.json.gz"}]},
+        {"reporting_plans": [
+            {"plan_name": "BOLT HMO", "plan_id_type": "EIN", "plan_id": "987654321", "plan_market_type": "group",
+             "plan_sponsor_name": "BOLT LLC"}],
+         "in_network_files": [{"description": "HMO", "location": "https://x.test/2026-12-01_small-blue_hmo_in-network-rates.json.gz"},
+                              {"description": "PPO", "location": "https://x.test/2026-12-01_small-blue_ppo_in-network-rates.json.gz"}]}]}).encode()
+RATES = b'{"reporting_entity_name": "Small Blue", "version": "1.0.0", "provider_references": [], "in_network": []}'
+
+
+class Resp:
+    def __init__(self, body):
+        self.content, self.raw, self.status_code, self.headers = body[:65536], io.BytesIO(body), 200, {}
+
+    def raise_for_status(self):
+        pass
+
+
+def args(tmp_path, **kw):
+    return type("A", (), dict(out=str(tmp_path / "out"), work=str(tmp_path / "work"), max_mb=0, only="", shard="0/1", **kw))()
+
+
+def test_targets_are_tables_of_contents_outside_the_five_with_safe_slugs():
+    ts = ex.targets()
+    assert ts and len({t["slug"] for t in ts}) == len(ts) == len({t["url"].split("?")[0] for t in ts})
+    assert all(re.fullmatch(r"x_[a-z0-9_]+", t["slug"]) for t in ts)       # usable as a table name in employers.py
+    assert not any(ex.FIVE.search(t["name"]) for t in ts)
+    toc = {r["url"].strip().split("?")[0] for r in csv.DictReader(open(ROOT / "data" / "insurer_sources.csv")) if r["result"] == "found toc"}
+    files = {r["url"].strip().split("?")[0] for r in csv.DictReader(open(ROOT / "data" / "insurer_sources.csv")) if r["result"] == "found file"}
+    assert not ({t["url"].split("?")[0] for t in ts} & (files - toc))       # a price file is never read as an index
+
+
+def test_one_index_saves_the_employer_list_the_join_reads(monkeypatch, tmp_path):
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog.requests, "get", lambda u, **kw: Resp(TOC))
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    a = args(tmp_path)
+    t = dict(slug=ex.slug_of("Small Blue", "https://x.test/toc.json"), name="Small Blue", state="TX", url="https://x.test/toc.json?sig=1", source="t")
+    r = ex.one(catalog.Store(a.out), t, a)
+    assert r["ok"] and r["month"] == "2026-12" and r["plan_rows"] == 3 and r["ein_rows"] == 2 and r["networks"] == 2, r
+    base = Path(a.out) / "bot" / "catalog" / t["slug"]
+    assert json.load(open(base / "latest.json"))["month"] == "2026-12"
+    rows = list(csv.DictReader(gzip.open(base / "2026-12" / "employers.csv.gz", "rt")))
+    assert list(rows[0]) == ["plan_sponsor_name", "plan_id", "plan_id_type", "plan_name", "plan_market_type", "issuer_name", "network_set"]
+    sets = {x["network_set"]: x["networks"].split("|") for x in csv.DictReader(gzip.open(base / "2026-12" / "network_sets.csv.gz", "rt"))}
+    bolt = next(x for x in rows if x["plan_sponsor_name"] == "BOLT LLC")
+    assert sorted(sets[bolt["network_set"]]) == ["small-blue_hmo", "small-blue_ppo"]
+    cat = json.load(open(base / "2026-12" / "catalog.json"))
+    assert {n["network"] for n in cat["networks"]} == {"small-blue_hmo", "small-blue_ppo"} and "sig=" not in cat["index"]
+
+
+def test_a_price_file_link_is_not_read(monkeypatch, tmp_path):
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog.requests, "get", lambda u, **kw: Resp(RATES))
+    a = args(tmp_path)
+    t = dict(slug="x_small_blue_abc123", name="Small Blue", state="TX", url="https://x.test/rates.json", source="t")
+    r = ex.one(catalog.Store(a.out), t, a)
+    assert not r["ok"] and "price file" in r["error"]
+    assert not (Path(a.out) / "bot" / "catalog" / t["slug"]).exists()

@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       cmd:
-        description: "all (Form 5500 then join), f5500, or join"
+        description: "all (Form 5500 then join), f5500, join, or extra (read the employer lists of insurers beyond the five)"
         default: "all"
       years:
         description: "Form 5500 data years"
@@ -16,6 +16,12 @@ on:
       publish:
         description: "Publish the Employer Plans page to the preview site (yes/no)"
         default: "no"
+      extra:
+        description: "join: also the insurers beyond the five (yes/no). Run cmd=extra first"
+        default: "no"
+      only:
+        description: "cmd=extra: only insurers whose name contains this text (blank = all)"
+        default: ""
 
 permissions:
   contents: read
@@ -45,12 +51,35 @@ jobs:
       - if: ${{ inputs.cmd == 'all' || inputs.cmd == 'f5500' }}
         run: python insurers/employers.py f5500 --years "${{ inputs.years }}"
       - if: ${{ inputs.cmd == 'all' || inputs.cmd == 'join' }}
-        run: python insurers/employers.py join
+        run: python insurers/employers.py join $([ "${{ inputs.extra }}" = yes ] && echo --extra)
       - uses: actions/upload-artifact@v4
         if: ${{ inputs.cmd == 'all' || inputs.cmd == 'join' }}
         with:
           name: employers
           path: /tmp/employers/report.md
+  extra:   # Dec 16, 2026 (Betsy: national, every insurer): employer lists from every other known table of contents.
+    # insurers/employers_extra.py; six parts side by side on free machines; employers only, nothing for the reading bot.
+    if: ${{ inputs.cmd == 'extra' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3==1.35.36 requests==2.32.3 ijson==3.3.0
+      - run: python insurers/employers_extra.py build --shard "${{ matrix.part }}/6" --only "${{ inputs.only }}"
   publish:   # the Employer Plans page; deploys the site, so it shares the website build's lock
     needs: employers
     if: ${{ inputs.publish == 'yes' }}
