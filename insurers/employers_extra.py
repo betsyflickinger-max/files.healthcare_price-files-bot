@@ -34,12 +34,11 @@ import shutil
 import sys
 import time
 import zlib
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import catalog
-import find_links
 
 # Indexes of the five catalog insurers that the searches also found under a state's name: already in catalog.py.
 FIVE = re.compile(
@@ -246,6 +245,38 @@ def fresh(url):
     return ""
 
 
+def pick_url(loc, today=None):
+    """A pick-list table of contents link, ready to read: a dated one ({date}, {dc}, {ymc}, {ym}, {du}, {y}) filled in
+    with the newest day in the last 60 that answers, and a directory file that lists TOC_Files (BCBS Tennessee)
+    followed to its first table of contents. The same rule as find_links._toc_url, kept here so the employer jobs
+    need none of the link finder's extra packages."""
+    today = today or date.today()
+    ua = {"User-Agent": catalog.UA}
+    url = loc
+    if "{" in loc:
+        url, tried = "", set()
+        for i in range(60):
+            d = today - timedelta(days=i)
+            u = (loc.replace("{date}", d.isoformat()).replace("{dc}", d.strftime("%Y%m%d"))
+                 .replace("{ymc}", d.strftime("%Y%m")).replace("{ym}", d.strftime("%Y-%m"))
+                 .replace("{du}", d.strftime("%Y_%m_%d")).replace("{y}", d.strftime("%Y")))
+            if u in tried:
+                continue
+            tried.add(u)
+            try:
+                if catalog.requests.get(u, headers={**ua, "Range": "bytes=0-0"}, timeout=60).status_code in (200, 206):
+                    url = u
+                    break
+            except Exception:
+                pass
+        if not url:
+            raise ValueError("no table of contents in the last 60 days")
+    head = catalog.requests.get(url, headers={**ua, "Range": "bytes=0-2999"}, timeout=60).content[:3000]
+    if b'"TOC_Files"' in head:
+        url = json.loads(catalog.requests.get(url, headers=ua, timeout=120).content)["TOC_Files"][0]
+    return url
+
+
 def looks_like(url):
     """(kind, gzipped, http status) from the first 64 KB. kind is 'index', 'price file' or '' (can't tell): a price file
     is huge and holds no employer list. gzipped: some insurers send a gzip file under a name that doesn't end in .gz."""
@@ -303,7 +334,7 @@ def one(st, t, a):
         else:
             url = t["url"]
             if t["source"] == "pick list":  # this month's dated link, or the index a directory file points to
-                url = find_links._toc_url(url, date.today())
+                url = pick_url(url)
                 r["index"] = url.split("?")[0]
             kind, gz, code = looks_like(url)
             if code in (403, 404, 410):  # last month's dated link: look for this month's

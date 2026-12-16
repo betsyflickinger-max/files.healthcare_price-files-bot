@@ -239,7 +239,7 @@ def test_a_pick_list_link_is_filled_in_before_it_is_read(monkeypatch, tmp_path):
         return Resp(TOC)
 
     monkeypatch.setattr(catalog.requests, "get", get)
-    monkeypatch.setattr(ex.find_links, "_toc_url", lambda loc, today: loc.replace("{date}", "2026-12-01"))
+    monkeypatch.setattr(ex, "pick_url", lambda loc: loc.replace("{date}", "2026-12-01"))
     t = dict(slug="x_pick_abc123", name="Pick", state="", source="pick list",
              url="https://example.org/toc/{date}_pick_index.json")
     r = ex.one(None, t, type("A", (), dict(work=str(tmp_path), max_mb=0, publish=False))())
@@ -248,11 +248,29 @@ def test_a_pick_list_link_is_filled_in_before_it_is_read(monkeypatch, tmp_path):
 
 
 def test_a_pick_list_link_with_no_file_this_season_says_so(monkeypatch, tmp_path):
-    def none(loc, today):
-        raise ValueError("no table of contents in the last 60 days")
+    class Gone:
+        status_code, content = 404, b""
 
-    monkeypatch.setattr(ex.find_links, "_toc_url", none)
+    monkeypatch.setattr(catalog.requests, "get", lambda u, **kw: Gone())
     t = dict(slug="x_pick_abc123", name="Pick", state="", source="pick list",
              url="https://example.org/toc/{date}_pick_index.json")
     r = ex.one(None, t, type("A", (), dict(work=str(tmp_path), max_mb=0, publish=False))())
     assert not r["ok"] and "60 days" in r["error"], r
+
+
+def test_a_dated_pick_list_link_takes_the_newest_day_that_answers_and_follows_a_directory(monkeypatch):
+    from datetime import date
+
+    class R:
+        def __init__(self, code, content=b"{}"):
+            self.status_code, self.content = code, content
+
+    def get(u, **kw):
+        if u.endswith("directory.json"):
+            return R(200, b'{"TOC_Files": ["https://example.org/toc/real_index.json"]}')
+        return R(200 if "2026-12-01" in u else 404)
+
+    monkeypatch.setattr(catalog.requests, "get", get)
+    assert ex.pick_url("https://example.org/{date}_x_index.json", date(2026, 12, 16)) == "https://example.org/2026-12-01_x_index.json"
+    assert ex.pick_url("https://example.org/{y}/{ym}-01_x_index.json", date(2026, 12, 16)) == "https://example.org/2026/2026-12-01_x_index.json"
+    assert ex.pick_url("https://example.org/directory.json", date(2026, 12, 16)) == "https://example.org/toc/real_index.json"
