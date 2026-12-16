@@ -23,7 +23,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "bot")]
@@ -231,6 +231,12 @@ def load(s3, b, scope):
     return man
 
 
+def _not_found(e):
+    """True when a storage read failed because the file is not there (anything else: storage did not answer)."""
+    return isinstance(e, ClientError) and str((getattr(e, "response", None) or {}).get("Error", {}).get("Code", "")) in (
+        "NoSuchKey", "404", "NotFound")
+
+
 def collect(s3, b, man, now, dry):
     notes = []
     try:  # the shared machine queue: clear claims of machines that are gone, so their files go back in line
@@ -251,8 +257,18 @@ def collect(s3, b, man, now, dry):
         key = f"{P}runs/{m['run_id']}/done/{m['slot']}.json"
         try:
             res = json.loads(s3.get_object(Bucket=b, Key=key)["Body"].read())
-        except Exception:
+        except Exception as e:
             jid = fleet.job_id(SCOPE, m["slot"])
+            # Dec 15, 2026 (Betsy OK'd): only "no such file" means there is no result yet. When storage does not answer
+            # (SlowDown, a cap, a timeout), or the file's ticket is in line but could not be read, nothing is known about
+            # this file on this pass: leave it as it is and look again next pass. Before, both were counted as a failed
+            # try ("no machine on it and no result"), and after three the bot gave up on a file no machine had touched.
+            if isinstance(e, (ClientError, BotoCoreError)) and not _not_found(e):
+                print(f"collect: could not read the result of {jid} ({type(e).__name__}); left as it is until the next pass")
+                continue
+            if jid not in qjobs and jid in fleet.unread_jobs():
+                print(f"collect: the ticket of {jid} is in line but could not be read; left as it is until the next pass")
+                continue
             if jid in qjobs:  # in the shared queue: only the time on a machine counts toward "stuck"
                 c = qclaims.get(jid)
                 if not c:
