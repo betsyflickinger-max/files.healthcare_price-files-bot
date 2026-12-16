@@ -100,3 +100,15 @@ def test_gzip_without_a_gz_name_and_a_stale_dated_link(monkeypatch, tmp_path):
     t = dict(slug=ex.slug_of("Small Blue", old), name="Small Blue", state="OR", url=old, source="t")
     r = ex.one(catalog.Store(a.out), t, a)
     assert r["ok"] and r["ein_rows"] == 2 and r["index"] == live, r
+
+
+def test_gzip_that_the_peek_could_not_see(monkeypatch, tmp_path):
+    """Regence's host answers the 64 KB peek with an error page, then sends the whole file as gzip under a .json name."""
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    monkeypatch.setattr(catalog.requests, "get",
+                        lambda u, **kw: Resp(b"<html>range not supported</html>") if "Range" in (kw.get("headers") or {}) else Resp(gzip.compress(TOC)))
+    a = args(tmp_path)
+    t = dict(slug="x_regence_abc123", name="Regence", state="OR", url="https://x.test/toc.json", source="t")
+    r = ex.one(catalog.Store(a.out), t, a)
+    assert r["ok"] and r["ein_rows"] == 2, r

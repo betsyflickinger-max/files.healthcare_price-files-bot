@@ -178,7 +178,16 @@ def one(st, t, a):
             return r
         if gz and not url.split("#")[0].endswith(".gz"):
             url += "#.gz"  # catalog.read_index unzips by the link's ending; text after # is never sent to the insurer
-        head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
+        try:
+            head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
+        except Exception as ex:  # a host that ignores the 64 KB peek and then sends gzip under a plain name (Regence)
+            if "\\x1f\\x8b" not in repr(ex) or "#.gz" in url:
+                raise
+            url += "#.gz"
+            # a new file name: the failed read left its half-written list open, and it may still be flushed later
+            emp = os.path.join(a.work, f"{t['slug']}_gz_employers.csv.gz")
+            sets = emp.replace("_employers.csv.gz", "_network_sets.csv.gz")
+            head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
         r.update(
             bytes_read=counts["bytes_read"],
             plan_rows=counts["plans"],
@@ -250,7 +259,7 @@ def one(st, t, a):
     except Exception as ex:
         r["error"] = repr(ex)[:240]
     finally:
-        for p in (emp, sets):
+        for p in [os.path.join(a.work, f) for f in os.listdir(a.work) if f.startswith(t["slug"] + "_")]:
             if os.path.exists(p):
                 os.remove(p)
     return r
