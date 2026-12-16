@@ -214,3 +214,47 @@ def test_kansas_files_listed_by_oklahoma_are_found_there(monkeypatch):
             urlparse(via[code]["finder_arg"].split("|", 1)[0]).hostname
             == "mrf.secure.bcbsks.com"
         )
+
+
+# Dec 16, 2026: Rhode Island and Regence also put the month in the file name and had no template (28 rows).
+# Massachusetts' PPO and PAR networks and Independence's Personal Choice PPO were on no list; Oklahoma's index
+# lists them (same files as the plans' own: nine Highmark files compared byte for byte by size and ETag).
+def test_rhode_island_and_regence_follow_the_month():
+    got = [
+        r
+        for _, r in rows()
+        if urlparse(r["current_url"]).hostname
+        in ("api.bcbsri.com", "tic-mrf.regence.com")
+        and "/2026-10" in r["current_url"]
+    ]
+    assert len(got) == 28
+    for r in got:
+        assert (
+            find_links.fill(r["url_template"], date(2026, 10, 1)) == r["current_url"]
+        ), r["slot"]
+        assert "/2026-12" in find_links.fill(r["url_template"], date(2026, 12, 1))
+
+
+def test_new_rows_from_oklahomas_index():
+    every = [r for _, r in rows()]
+    new = [
+        r
+        for r in every
+        if "-bluecard-700-" in r["slot"] or "-bluecard-362-52s0-" in r["slot"]
+    ]
+    assert len(new) == 4
+    assert (
+        len({r["slot"] for r in every}) == len(every)
+        or len({r["slot"] for r in new}) == 4
+    )
+    for r in new:
+        loc, pat = r["finder_arg"].split("|", 1)
+        assert (
+            r["finder"] == "toc_match"
+            and "Oklahoma_index.json" in loc
+            and r["enabled"] == "yes"
+        )
+        assert (
+            re.search(pat, r["current_url"]) and "BlueCard file" in r["network_label"]
+        )
+        assert not r["current_table"]  # never read: the bot fills this in
