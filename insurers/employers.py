@@ -147,10 +147,19 @@ def join(a):
     fetch(st, "bot/employers/f5500/health_plans.parquet", f"{WORK}/health_plans.parquet")
     c.sql(f"CREATE VIEW f AS SELECT * FROM '{WORK}/health_plans.parquet'")
     parts, months = [], {}
-    for ins in INSURERS:
+    todo, extra_missing = list(INSURERS), 0
+    if getattr(a, "extra", False):   # Dec 16, 2026 (Betsy: national, every insurer): employer lists insurers/employers_extra.py built
+        import employers_extra
+        for t in employers_extra.targets():
+            todo.append(t["slug"]); NAMES[t["slug"]] = t["name"]
+    for ins in todo:
         m = (st.get(f"bot/catalog/{ins}/latest.json") or {}).get("month")
         if not m:
-            print(f"{ins}: no catalog yet, skipped"); continue
+            if ins in INSURERS:
+                print(f"{ins}: no catalog yet, skipped")
+            else:
+                extra_missing += 1
+            continue
         base = f"bot/catalog/{ins}/{m}/"
         e, s = f"{WORK}/{ins}_employers.csv.gz", f"{WORK}/{ins}_network_sets.csv.gz"
         try:
@@ -170,6 +179,8 @@ def join(a):
         c.sql(f"CREATE TABLE s_{ins} AS SELECT * FROM read_csv('{s}', all_varchar=true, header=true)")
         c.sql(f"CREATE TABLE n_{ins} AS SELECT * FROM read_csv('{WORK}/{ins}_nets.csv', all_varchar=true, header=true)")
         parts.append(ins)
+    if extra_missing:
+        print(f"{extra_missing} other insurers' indexes have no employer list yet (insurers/employers_extra.py build)")
     if not parts:
         raise SystemExit("no insurer catalogs with employer lists")
     # employers.csv.gz columns (catalog.py): plan_sponsor_name, plan_id, plan_id_type, plan_name, plan_market_type,
@@ -306,5 +317,6 @@ if __name__ == "__main__":
     p.add_argument("cmd", choices=["f5500", "join"])
     p.add_argument("--years", default="2024,2025")
     p.add_argument("--out", default=None, help="local folder instead of R2 (tests)")
+    p.add_argument("--extra", action="store_true", help="join: also the insurers beyond the five (employers_extra.py)")
     a = p.parse_args()
     {"f5500": f5500, "join": join}[a.cmd](a)
