@@ -150,6 +150,46 @@ def name_alike(list_name, names):
     return False
 
 
+def read_records(s3=None, b=None):
+    """Pick-list insurer name -> [files on the lists, files read, files failed], from the bot's own record of every area
+    (bot/insurers/<area>/manifest.csv). Dec 16, 2026 (Betsy OK'd): "on a pick list" is not "read" (BlueCross BlueShield
+    of South Carolina was on a list with every try failed). A file counts as read when it has a table, also while a newer
+    copy waits to be read again. Returns None when storage cannot be read: unknown is left blank, never shown as zero."""
+    try:
+        if s3 is None:
+            import store
+            s3, b = store.r2()
+        import store
+        root = Path(__file__).resolve().parent
+        areas = sorted({p.stem[len("networks"):].strip("_") for p in root.glob("networks*.csv")} | {"tx"})
+        out = {}
+        for area in areas:
+            for r in store.read_csv(s3, b, f"bot/insurers/{area + '/' if area else ''}manifest.csv"):
+                name = (r.get("insurer") or "").strip()
+                if not name:
+                    continue
+                c = out.setdefault(name, [0, 0, 0])
+                read = bool((r.get("table") or "").strip()) or r.get("status") == "processed"
+                c[0] += 1
+                c[1] += read
+                c[2] += (r.get("status") == "failed" and not read)
+        return out
+    except Exception as e:
+        print("the bot's reading records not read (no R2 keys here?):", str(e)[:120])
+        return None
+
+
+def files_read(names, recs):
+    """(files, read, failed, word) for one company from the list insurers it matched. word: all / some / none, or ''
+    when the records could not be read or hold no file for these names."""
+    if recs is None:
+        return "", "", "", ""
+    f = sum(recs.get(n, [0, 0, 0])[0] for n in names)
+    r = sum(recs.get(n, [0, 0, 0])[1] for n in names)
+    x = sum(recs.get(n, [0, 0, 0])[2] for n in names)
+    return f, r, x, ("" if not f else "all" if r == f else "some" if r else "none")
+
+
 def watch_status():
     """url -> status from the daily index watch (R2), when keys are set."""
     try:
@@ -324,10 +364,19 @@ def main():
         if ORDER.index(x["status"]) < ORDER.index(c["status"]):
             c["status"] = x["status"]
     listed = employer_listed()
+    recs = read_records()
+    list_names = {}   # company -> the pick-list insurers its state companies matched
+    for x in rows:
+        if x["status"] == "reading":
+            list_names.setdefault(x["parent"], set()).add(x["how"][len("pick list: "):])
+
+    def read_cols(company):
+        f, r, bad, word = files_read(sorted(list_names.get(company, ())), recs)
+        return dict(list_files=f, files_read=r, files_failed=bad, read=word)
     comp_rows = [dict(company=c["company"], status=c["status"], members=c["members"], states=len(c["states"]),
                       state_companies=sum(c["counts"].values()),
                       detail="; ".join(f"{k} {v}" for k, v in sorted(c["counts"].items(), key=lambda kv: ORDER.index(kv[0]))),
-                      **steps(c["company"], c["status"], listed))
+                      **steps(c["company"], c["status"], listed), **read_cols(c["company"]))
                  for c in comp.values()]
     comp_rows.sort(key=lambda c: (ORDER.index(c["status"]), -c["members"]))
     zero = sorted({r["parent_group"] for r in master} - set(comp))
@@ -340,6 +389,11 @@ def main():
                 members_total=tot_m,
                 state_companies_by_status={s: sum(1 for x in rows if x["status"] == s) for s in ORDER},
                 state_members_by_status={s: sum(x["members"] for x in rows if x["status"] == s) for s in ORDER})
+    on_list = [c for c in comp_rows if c["status"] == "reading"]
+    summ["files_read"] = None if recs is None else {
+        w or "no file on record": dict(companies=sum(1 for c in on_list if c["read"] == w),
+                                       members=sum(c["members"] for c in on_list if c["read"] == w))
+        for w in ("all", "some", "none", "")}
     gap = employer_gap(comp_rows)
     summ["employer_lists"] = dict(
         companies_listed=sum(1 for c in comp_rows if c["employers_listed"] == "yes"),
@@ -357,12 +411,26 @@ def main():
     pct = lambda n: f"{100 * n / tot_m:.0f}%" if tot_m else "-"
     md = [f"# Insurer coverage checklist ({summ['built']})", "",
           f"**{known} of {len(comp_rows)}** insurance companies with members: we know where their price files are. "
-          f"{summ['by_status']['reading']} of them are read by the bot.", "",
+          f"{summ['by_status']['reading']} of them are on a pick list (status \"reading\").", "",
           "Who is on the list: every company that filed a federal Medical Loss Ratio report for comprehensive medical "
           f"coverage and reported members ({len(zero)} more filed with no members and are not counted).", "",
           "| Status | Companies | Members | Share of members |", "|---|---|---|---|"]
     md += [f"| {s} | {summ['by_status'][s]} | {summ['members_by_status'][s]:,} | {pct(summ['members_by_status'][s])} |"
            for s in ORDER]
+    fr = summ["files_read"]
+    if fr is None:
+        md += ["", "Files actually read: not checked on this run (the bot's reading records could not be read)."]
+    else:
+        md += ["", "## On a pick list is not the same as read", "",
+               "From the bot's own records of every area. A file counts as read when it has a table.", "",
+               "| Of the companies on a pick list | Companies | Members | Share of members |", "|---|---|---|---|"]
+        md += [f"| {label} | {fr[k]['companies']} | {fr[k]['members']:,} | {pct(fr[k]['members'])} |"
+               for k, label in (("all", "every file read"), ("some", "some files read"), ("none", "no file read yet"),
+                                ("no file on record", "no file on record under that name"))]
+        worst = sorted((c for c in on_list if c["read"] in ("none", "some")), key=lambda c: -c["members"])[:15]
+        if worst:
+            md += ["", "Biggest with files still unread:", "", "| Company | Members | Files | Read | Failed |", "|---|---|---|---|---|"]
+            md += [f"| {c['company']} | {c['members']:,} | {c['list_files']} | {c['files_read']} | {c['files_failed']} |" for c in worst]
     el = summ["employer_lists"]
     md += ["", "Members are insured lives from the MLR filings; self-funded employer plans are not in these counts.", "",
            "## Employer lists (a separate step from price files)", "",
