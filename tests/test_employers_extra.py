@@ -274,3 +274,8 @@ def test_a_dated_pick_list_link_takes_the_newest_day_that_answers_and_follows_a_
     assert ex.pick_url("https://example.org/{date}_x_index.json", date(2026, 12, 16)) == "https://example.org/2026-12-01_x_index.json"
     assert ex.pick_url("https://example.org/{y}/{ym}-01_x_index.json", date(2026, 12, 16)) == "https://example.org/2026/2026-12-01_x_index.json"
     assert ex.pick_url("https://example.org/directory.json", date(2026, 12, 16)) == "https://example.org/toc/real_index.json"
+
+
+def test_a_watch_list_link_may_be_dated_in_its_folder_and_its_name():
+    cap = [x for x in ex.targets() if x["name"] == "Capital Blue Cross"]
+    assert len(cap) == 1 and cap[0]["url"].count("{date}") == 2 and cap[0]["source"] == "index_watch_extra"

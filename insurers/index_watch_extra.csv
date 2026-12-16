@@ -13,3 +13,4 @@ Centene,national,page,https://www.centene.com/price-transparency-files.html
 "Alpi US (UHC/Oxford self-funded POS; no in-network file)",,evidence,https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-10-01/2026-10-01_Alpi-US-Ltd_index.json
 "Health Plan of Nevada (GAHP Balance HMO; no in-network file)",NV,evidence,https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-10-01/2026-10-01_Health-Plan-of-Nevada-Inc_index.json
 Blue Cross and Blue Shield of Kansas,KS,index,https://raw.githubusercontent.com/betsyflickinger-max/files.healthcare_price-files-bot/main/insurers/toc_by_hand/bcbs-kansas_table-of-contents.json.gz
+Capital Blue Cross,PA,index,https://mrf.healthsparq.com/capbc-egress.nophi.kyruushsq.com/prd/mrf/CAPBC_I/CAPBC/{date}/tableOfContents/{date}_Capital-Blue_index.json.gz

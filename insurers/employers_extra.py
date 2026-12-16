@@ -135,6 +135,7 @@ def targets(root=None):
                         r.get("state"),
                         r.get("url"),
                         "index_watch_extra",
+                        template=True,  # a watch-list link may be dated the pick-list way ({date} in folder and name)
                     )
     for loc, name in sorted(picks.items()):
         if not re.match(r"https://[a-z0-9-]+\.sapphiremrfhub\.com/", loc):
@@ -333,7 +334,7 @@ def one(st, t, a):
                 return r
         else:
             url = t["url"]
-            if t["source"] == "pick list":  # this month's dated link, or the index a directory file points to
+            if t["source"] == "pick list" or "{" in url:  # this month's dated link, or the index a directory file points to
                 url = pick_url(url)
                 r["index"] = url.split("?")[0]
             kind, gz, code = looks_like(url)
