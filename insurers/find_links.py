@@ -22,6 +22,7 @@ from cigna_zip import cigna_index_bytes  # noqa: E402,F401  (Nov 2, 2026)  (same
 def fill(template, d):
     return (template.replace("{date}", d.isoformat()).replace("{dc}", d.strftime("%Y%m%d"))
             .replace("{ymc}", d.strftime("%Y%m")).replace("{ym}", d.strftime("%Y-%m"))
+            .replace("{du}", d.strftime("%Y_%m_%d"))   # Dec 16, 2026: Priority Health dates its files 2026_12_01
             .replace("{y}", d.strftime("%Y")))   # Dec 16, 2026: BCBS Minnesota keeps its index in a folder named for the year
 
 
