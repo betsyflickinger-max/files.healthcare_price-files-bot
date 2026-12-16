@@ -1,0 +1,51 @@
+name: New York provider network file (state open data)
+
+# Dec 16, 2026 (Betsy: yes to saving the New York 2025 Q4 zip to Backblaze, the same way the CMS list was saved).
+# directory/ny_pnds.py downloads New York's public quarterly provider-network zip from health.data.ny.gov (about 967 MB for
+# 2025 Quarter 4) and saves it in storage as served under raw/ny/pnds/<dataset id>/, with the state's two PDFs and a note
+# listing the files inside. It does not read the rows. An unchanged file is not saved again.
+# Manual only: each quarter has its own dataset id, so there is nothing to poll. Free GitHub machine. It rents nothing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      datasets:
+        description: "health.data.ny.gov dataset ids, comma separated (nug7-a3af = 2025 Quarter 4)"
+        default: "nug7-a3af"
+      dry:
+        description: "Read the state's description only; download and save nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ny-provider-network-file
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  ny-file:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      DATASETS: ${{ inputs.datasets || 'nug7-a3af' }}
+      DRY: ${{ inputs.dry && '--dry' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python directory/ny_pnds.py --datasets "$DATASETS" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
