@@ -24,6 +24,7 @@ Env: R2_* (without them, --out DIR writes the same files locally).
 
 import argparse
 import csv
+import glob
 import gzip
 import hashlib
 import json
@@ -33,7 +34,7 @@ import shutil
 import sys
 import time
 import zlib
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -57,12 +58,12 @@ def targets(root=None):
     root = root or os.path.dirname(HERE)
     out, seen = [], set()
 
-    def add(name, state, url, src):
+    def add(name, state, url, src, template=False):
         url, name = (url or "").strip(), (name or "").strip()
         key = url.split("?")[0]
         if (
             not url.startswith("http")
-            or "{" in url
+            or ("{" in url and not template)
             or key in seen
             or not name
             or FIVE.search(name)
@@ -91,7 +92,29 @@ def targets(root=None):
     # Dec 16, 2026 (Betsy: get every administrator's files read): administrators on Zelis's Sapphire MRF Hub post one small
     # index per employer behind a page the searches call "portal only". The page's own data lists every index, so one hub
     # is one target (kind "sapphire") and its single employer indexes found earlier are dropped in its favour.
+    # Dec 16, 2026 (Betsy: find employer indexes for Highmark, Independence and the others missing): the pick lists
+    # already name a table of contents for about twenty insurers (finder toc_match). Each one is an employer-list source
+    # too. A dated link keeps its {date} here, so its slug is the same every month, and is filled in when it is read.
+    # Left out: the Oklahoma index other Blues borrow for out-of-state rates (HCSC's own catalog reads it) and the
+    # trimmed Kansas copy (the full copy is on the watch list).
+    picks = {}
+    for path in sorted(glob.glob(os.path.join(HERE, "networks*.csv"))):
+        with open(path, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                loc, bar, _ = (r.get("finder_arg") or "").partition("|")
+                if r.get("finder") == "toc_match" and bar and (r.get("insurer") or "").strip():
+                    names = picks.setdefault(loc.strip(), {})
+                    names[r["insurer"].strip()] = names.get(r["insurer"].strip(), 0) + 1
+    picks = {
+        loc: max(sorted(names), key=names.get)
+        for loc, names in picks.items()
+        if not re.search(r"Blue-Cross-and-Blue-Shield-of-Oklahoma_index|raw\.githubusercontent\.com", loc)
+    }
     hubs = {}
+    for loc, name in sorted(picks.items()):
+        m = re.match(r"https://([a-z0-9-]+\.sapphiremrfhub\.com)/", loc)
+        if m:  # one employer's index on a hub: read the whole hub instead
+            hubs.setdefault(m.group(1), dict(issuer=name, state=""))
     with open(os.path.join(root, "data", "insurer_sources.csv"), encoding="utf-8") as f:
         for r in csv.DictReader(f):
             m = re.match(r"https://([a-z0-9-]+\.sapphiremrfhub\.com)(/|$)", (r.get("url") or "").strip())
@@ -112,7 +135,11 @@ def targets(root=None):
                         r.get("state"),
                         r.get("url"),
                         "index_watch_extra",
+                        template=True,  # a watch-list link may be dated the pick-list way ({date} in folder and name)
                     )
+    for loc, name in sorted(picks.items()):
+        if not re.match(r"https://[a-z0-9-]+\.sapphiremrfhub\.com/", loc):
+            add(name, "", loc, "pick list", template=True)
     return out
 
 
@@ -219,6 +246,38 @@ def fresh(url):
     return ""
 
 
+def pick_url(loc, today=None):
+    """A pick-list table of contents link, ready to read: a dated one ({date}, {dc}, {ymc}, {ym}, {du}, {y}) filled in
+    with the newest day in the last 60 that answers, and a directory file that lists TOC_Files (BCBS Tennessee)
+    followed to its first table of contents. The same rule as find_links._toc_url, kept here so the employer jobs
+    need none of the link finder's extra packages."""
+    today = today or date.today()
+    ua = {"User-Agent": catalog.UA}
+    url = loc
+    if "{" in loc:
+        url, tried = "", set()
+        for i in range(60):
+            d = today - timedelta(days=i)
+            u = (loc.replace("{date}", d.isoformat()).replace("{dc}", d.strftime("%Y%m%d"))
+                 .replace("{ymc}", d.strftime("%Y%m")).replace("{ym}", d.strftime("%Y-%m"))
+                 .replace("{du}", d.strftime("%Y_%m_%d")).replace("{y}", d.strftime("%Y")))
+            if u in tried:
+                continue
+            tried.add(u)
+            try:
+                if catalog.requests.get(u, headers={**ua, "Range": "bytes=0-0"}, timeout=60).status_code in (200, 206):
+                    url = u
+                    break
+            except Exception:
+                pass
+        if not url:
+            raise ValueError("no table of contents in the last 60 days")
+    head = catalog.requests.get(url, headers={**ua, "Range": "bytes=0-2999"}, timeout=60).content[:3000]
+    if b'"TOC_Files"' in head:
+        url = json.loads(catalog.requests.get(url, headers=ua, timeout=120).content)["TOC_Files"][0]
+    return url
+
+
 def looks_like(url):
     """(kind, gzipped, http status) from the first 64 KB. kind is 'index', 'price file' or '' (can't tell): a price file
     is huge and holds no employer list. gzipped: some insurers send a gzip file under a name that doesn't end in .gz."""
@@ -275,6 +334,9 @@ def one(st, t, a):
                 return r
         else:
             url = t["url"]
+            if t["source"] == "pick list" or "{" in url:  # this month's dated link, or the index a directory file points to
+                url = pick_url(url)
+                r["index"] = url.split("?")[0]
             kind, gz, code = looks_like(url)
             if code in (403, 404, 410):  # last month's dated link: look for this month's
                 newer = fresh(url)

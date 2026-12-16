@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "insurers"))
@@ -217,3 +218,65 @@ def test_a_hub_index_that_is_gone_at_the_source_is_counted_and_the_rest_is_saved
     assert "2 of 3 employer indexes read, 1 gone at the source (404)" == r["note"]
     assert max(n for u, n in tries.items() if "_cray_" in u) == 1       # a 404 is an answer, not retried
     assert (saved / "latest.json").exists()
+
+
+def test_pick_list_tables_of_contents_are_targets_with_a_slug_that_outlives_the_month():
+    got = {x["name"]: x for x in ex.targets() if x["source"] == "pick list"}
+    assert "{date}" in got["Highmark (PA)"]["url"] and "{date}" in got["Independence Blue Cross"]["url"]
+    assert got["Highmark (PA)"]["slug"] == ex.slug_of("Highmark (PA)", got["Highmark (PA)"]["url"])
+    urls = [x["url"] for x in ex.targets()]
+    assert not [u for u in urls if "Oklahoma_index" in u or "bcbs-kansas_own-files" in u]
+    assert not [u for u in urls if "{" in u and "sapphiremrfhub" in u]  # hub links become one hub target
+    assert any(urlparse(u).hostname == "bcbskc.sapphiremrfhub.com" for u in urls)  # the whole host, not a substring
+
+
+def test_a_pick_list_link_is_filled_in_before_it_is_read(monkeypatch, tmp_path):
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    asked = []
+
+    def get(u, **kw):
+        asked.append(u)
+        return Resp(TOC)
+
+    monkeypatch.setattr(catalog.requests, "get", get)
+    monkeypatch.setattr(ex, "pick_url", lambda loc: loc.replace("{date}", "2026-12-01"))
+    t = dict(slug="x_pick_abc123", name="Pick", state="", source="pick list",
+             url="https://example.org/toc/{date}_pick_index.json")
+    r = ex.one(None, t, type("A", (), dict(work=str(tmp_path), max_mb=0, publish=False))())
+    assert r["index"] == "https://example.org/toc/2026-12-01_pick_index.json", r
+    assert asked and not [u for u in asked if "{" in u]
+
+
+def test_a_pick_list_link_with_no_file_this_season_says_so(monkeypatch, tmp_path):
+    class Gone:
+        status_code, content = 404, b""
+
+    monkeypatch.setattr(catalog.requests, "get", lambda u, **kw: Gone())
+    t = dict(slug="x_pick_abc123", name="Pick", state="", source="pick list",
+             url="https://example.org/toc/{date}_pick_index.json")
+    r = ex.one(None, t, type("A", (), dict(work=str(tmp_path), max_mb=0, publish=False))())
+    assert not r["ok"] and "60 days" in r["error"], r
+
+
+def test_a_dated_pick_list_link_takes_the_newest_day_that_answers_and_follows_a_directory(monkeypatch):
+    from datetime import date
+
+    class R:
+        def __init__(self, code, content=b"{}"):
+            self.status_code, self.content = code, content
+
+    def get(u, **kw):
+        if u.endswith("directory.json"):
+            return R(200, b'{"TOC_Files": ["https://example.org/toc/real_index.json"]}')
+        return R(200 if "2026-12-01" in u else 404)
+
+    monkeypatch.setattr(catalog.requests, "get", get)
+    assert ex.pick_url("https://example.org/{date}_x_index.json", date(2026, 12, 16)) == "https://example.org/2026-12-01_x_index.json"
+    assert ex.pick_url("https://example.org/{y}/{ym}-01_x_index.json", date(2026, 12, 16)) == "https://example.org/2026/2026-12-01_x_index.json"
+    assert ex.pick_url("https://example.org/directory.json", date(2026, 12, 16)) == "https://example.org/toc/real_index.json"
+
+
+def test_a_watch_list_link_may_be_dated_in_its_folder_and_its_name():
+    cap = [x for x in ex.targets() if x["name"] == "Capital Blue Cross"]
+    assert len(cap) == 1 and cap[0]["url"].count("{date}") == 2 and cap[0]["source"] == "index_watch_extra"
