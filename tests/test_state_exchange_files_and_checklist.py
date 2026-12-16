@@ -118,7 +118,7 @@ def test_checklist_has_51_rows_built_only_from_what_is_saved():
     assert len(rows) == 51 and len(by) == 51 and "DC" in by
     assert by["TX"]["insurer_list_source"] == "marketplace list" and by["TX"]["marketplace_list_insurers"] == 2 and by["TX"]["marketplace_list_index_addresses"] == 1
     assert by["WA"]["insurer_list_source"] == "state-exchange file" and by["WA"]["exchange_file_networks"] == 2 and by["WA"]["exchange_file_networks_with_an_address"] == 1
-    assert by["NY"]["state_file_rows"] == 18656726 and by["IL"]["insurer_list_source"] == "none" and by["IL"]["notes"] == "on neither CMS list"
+    assert by["NY"]["state_file_rows"] == 18656726 and by["IL"]["insurer_list_source"] == "none" and by["IL"]["notes"].startswith("on neither CMS list for 2026")
     not_saved = {r["state"]: r for r in c.build(url_list, None, {}, "2026")}
     assert "state-exchange file py2026 not saved" in not_saved["WA"]["notes"], "a missing source is named, not shown as a plain zero"
 
@@ -128,3 +128,36 @@ def test_state_file_counts_only_complete_reads():
     s3.o["data/directory/ny_pnds/d/aaa/tables.json"] = json.dumps(dict(dataset="d", complete=True, read_on="2026-12-16", tables=[dict(rows=10), dict(rows=5)])).encode()
     s3.o["data/directory/ny_pnds/d/bbb/tables.json"] = json.dumps(dict(dataset="d", complete=False, read_on="2026-12-17", tables=[dict(rows=99)])).encode()
     assert c.state_file(s3, "b", "data/directory/ny_pnds/") == (2, 15)
+
+
+def test_a_state_on_no_current_list_takes_the_newest_older_list_and_says_so():
+    older = {2025: [dict(state="IL", issuer_id="9", index_url="https://il/i.json"), dict(state="IL", issuer_id="8", index_url="https://il/i.json")],
+             2024: [dict(state="IL", issuer_id="7", index_url="https://old"), dict(state="GA", issuer_id="5", index_url="https://ga")], 2023: None}
+    by = {r["state"]: r for r in c.build([dict(state="TX", issuer_id="1", index_url="u")], [dict(state="GA", issuer_id="5", network_id="n", network_url="")], {}, "2026", older, {})}
+    assert by["IL"]["insurer_list_source"] == "older marketplace list (py2025)" and by["IL"]["older_list_insurers"] == 2 and by["IL"]["older_list_index_addresses"] == 1
+    assert "taken from the 2025 marketplace list" in by["IL"]["notes"]
+    assert by["GA"]["insurer_list_source"] == "state-exchange file" and by["GA"]["older_list_year"] == "2024", "an older list is still shown beside the state-exchange file"
+    assert by["TX"]["older_list_year"] == "" and by["WA"]["insurer_list_source"] == "none"
+
+
+def test_roster_column_counts_the_tables_of_every_area_that_reads_the_state():
+    by = {r["state"]: r for r in c.build([], [], {}, "2026", {}, {"n5": 10, "nyhf": 3, "c3": 7, "dfw": 0, "tx": 0})}
+    assert by["NY"]["roster_areas"] == "n5 nyhf" and by["NY"]["roster_tables_in_those_areas"] == 13
+    assert by["WA"]["roster_tables_in_those_areas"] == 7 and by["TX"]["roster_areas"] == "dfw tx" and by["TX"]["roster_tables_in_those_areas"] == 0
+    assert all(r["roster_areas"] for r in by.values()), "every one of the 51 is read by some area"
+    unknown = {r["state"]: r for r in c.build([], [], {}, "2026")}
+    assert "roster tables not counted in this run" in unknown["NY"]["notes"]
+
+
+def test_roster_counts_saved_tables_and_a_failed_listing_stops():
+    s3 = S3()
+    for k in ("data/c3/membership/a.parquet", "data/c3/membership/b.parquet", "data/c3/rates/a.parquet", "data/full/membership/x.parquet"):
+        s3.o[k] = b"x"
+    got = c.roster(s3, "b")
+    assert got["c3"] == 2 and got["dfw"] == 1 and got["ar"] == 0 and set(got) == set(c.AREAS)
+
+    class Down(S3):
+        def get_paginator(self, name):
+            raise ClientError({"Error": {"Code": "SlowDown"}}, "ListObjectsV2")
+    with pytest.raises(ClientError):
+        c.roster(Down(), "b")
