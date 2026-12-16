@@ -26,6 +26,7 @@ import argparse
 import csv
 import gzip
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -86,6 +87,20 @@ def targets(root=None):
                     r.get("url"),
                     r.get("source") or "insurer search",
                 )
+    # Dec 16, 2026 (Betsy: get every administrator's files read): administrators on Zelis's Sapphire MRF Hub post one small
+    # index per employer behind a page the searches call "portal only". The page's own data lists every index, so one hub
+    # is one target (kind "sapphire") and its single employer indexes found earlier are dropped in its favour.
+    hubs = {}
+    with open(os.path.join(root, "data", "insurer_sources.csv"), encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            m = re.match(r"https://([a-z0-9-]+\.sapphiremrfhub\.com)(/|$)", (r.get("url") or "").strip())
+            if m and m.group(1) != "www.sapphiremrfhub.com" and (r.get("issuer") or "").strip():
+                hubs.setdefault(m.group(1), r)
+    out = [t for t in out if not re.match(r"https://[a-z0-9-]+\.sapphiremrfhub\.com/", t["url"])]
+    for host, r in sorted(hubs.items()):
+        url = f"https://{host}/"
+        out.append(dict(slug=slug_of(r["issuer"].strip(), url), name=r["issuer"].strip(), state=(r.get("state") or "").strip(),
+                        url=url, source="Sapphire MRF Hub", kind="sapphire"))
     extra = os.path.join(HERE, "index_watch_extra.csv")
     if os.path.exists(extra):
         with open(extra, encoding="utf-8") as f:
@@ -98,6 +113,58 @@ def targets(root=None):
                         "index_watch_extra",
                     )
     return out
+
+
+def sapphire_tocs(root):
+    """Every employer index a Sapphire MRF Hub page lists. The page is a static site: its file table comes from JSON files
+    named in page-data/index/page-data.json (staticQueryHashes), each holding data.allTocsJson.edges[].node.url."""
+    def get(u):
+        return catalog.requests.get(u, headers={"User-Agent": catalog.UA}, timeout=120).json()
+    urls = {}
+    for h in get(root + "page-data/index/page-data.json").get("staticQueryHashes") or []:
+        try:
+            d = get(f"{root}page-data/sq/d/{h}.json")
+        except Exception:
+            continue
+        for e in ((d.get("data") or {}).get("allTocsJson") or {}).get("edges") or []:
+            u = (e.get("node") or {}).get("url")
+            if u and not (e.get("node") or {}).get("is_suppressed"):
+                urls[u] = 1
+    return list(urls)
+
+
+def hub_structures(root, stats, limit=0):
+    """Stands in for catalog.blob_structures (same arguments and stats) for one Sapphire hub: newest month's indexes,
+    read 32 at a time, their reporting_structure items in order."""
+    from concurrent.futures import ThreadPoolExecutor
+    urls = sapphire_tocs(root)
+    dated = [(m.group(0), u) for u in urls for m in [re.search(r"\d{4}-\d{2}", u.rsplit("/", 1)[-1])] if m]
+    month = max((d for d, _ in dated), default="")
+    urls = [u for d, u in dated if d == month] or urls
+    if limit:
+        urls = urls[:limit]
+    stats.update(files=len(urls), failed=0, bytes=0, month=month)
+    print(f"  {len(urls):,} employer indexes dated {month or '?'} on the hub", flush=True)
+
+    def get(u):
+        try:
+            r = catalog.requests.get(u, headers={"User-Agent": catalog.UA}, timeout=120)
+            return r.content if r.status_code == 200 else None
+        except Exception:
+            return None
+    with ThreadPoolExecutor(32) as pool:
+        for body in pool.map(get, urls):
+            try:
+                j = json.loads(body) if body else None
+            except ValueError:
+                j = None
+            if not isinstance(j, dict):
+                stats["failed"] += 1
+                continue
+            stats["bytes"] += len(body)
+            if "head" not in stats:
+                stats["head"] = {k: j.get(k, "") for k in ("reporting_entity_name", "last_updated_on", "version")}
+            yield from j.get("reporting_structure") or []
 
 
 DATED = re.compile(r"\d{4}-\d{2}(-\d{2})?")
@@ -166,28 +233,36 @@ def one(st, t, a):
     emp = os.path.join(a.work, f"{t['slug']}_employers.csv.gz")
     sets = emp.replace("_employers.csv.gz", "_network_sets.csv.gz")
     try:
-        url = t["url"]
-        kind, gz, code = looks_like(url)
-        if code in (403, 404, 410):  # last month's dated link: look for this month's
-            newer = fresh(url)
-            if newer:
-                url, r["index"] = newer, newer.split("?")[0]
-                kind, gz, code = looks_like(url)
-        if kind == "price file":
-            r["error"] = "the link is a price file, not a table of contents"
-            return r
-        if gz and not url.split("#")[0].endswith(".gz"):
-            url += "#.gz"  # catalog.read_index unzips by the link's ending; text after # is never sent to the insurer
-        try:
-            head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
-        except Exception as ex:  # a host that ignores the 64 KB peek and then sends gzip under a plain name (Regence)
-            if "\\x1f\\x8b" not in repr(ex) or "#.gz" in url:
-                raise
-            url += "#.gz"
-            # a new file name: the failed read left its half-written list open, and it may still be flushed later
-            emp = os.path.join(a.work, f"{t['slug']}_gz_employers.csv.gz")
-            sets = emp.replace("_employers.csv.gz", "_network_sets.csv.gz")
-            head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
+        if t.get("kind") == "sapphire":  # many small employer indexes read as one, the way catalog reads HCSC's
+            keep = catalog.FILELIST, catalog.blob_structures
+            catalog.FILELIST, catalog.blob_structures = True, hub_structures
+            try:
+                head, nets, counts = catalog.read_index(t["url"], int(a.max_mb * 1e6) if a.max_mb else 0, emp)
+            finally:
+                catalog.FILELIST, catalog.blob_structures = keep
+        else:
+            url = t["url"]
+            kind, gz, code = looks_like(url)
+            if code in (403, 404, 410):  # last month's dated link: look for this month's
+                newer = fresh(url)
+                if newer:
+                    url, r["index"] = newer, newer.split("?")[0]
+                    kind, gz, code = looks_like(url)
+            if kind == "price file":
+                r["error"] = "the link is a price file, not a table of contents"
+                return r
+            if gz and not url.split("#")[0].endswith(".gz"):
+                url += "#.gz"  # catalog.read_index unzips by the link's ending; text after # is never sent to the insurer
+            try:
+                head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
+            except Exception as ex:  # a host that ignores the 64 KB peek and then sends gzip under a plain name (Regence)
+                if "\\x1f\\x8b" not in repr(ex) or "#.gz" in url:
+                    raise
+                url += "#.gz"
+                # a new file name: the failed read left its half-written list open, and it may still be flushed later
+                emp = os.path.join(a.work, f"{t['slug']}_gz_employers.csv.gz")
+                sets = emp.replace("_employers.csv.gz", "_network_sets.csv.gz")
+                head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
         r.update(
             bytes_read=counts["bytes_read"],
             plan_rows=counts["plans"],
@@ -328,7 +403,7 @@ if __name__ == "__main__":
     ap.add_argument("--work", default=os.environ.get("WORK", "/tmp/employers_extra"))
     a = ap.parse_args()
     if a.cmd == "list":
-        w = csv.DictWriter(sys.stdout, ["slug", "name", "state", "source", "url"])
+        w = csv.DictWriter(sys.stdout, ["slug", "name", "state", "source", "url"], extrasaction="ignore")
         w.writeheader()
         w.writerows(targets())
     else:

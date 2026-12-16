@@ -112,3 +112,57 @@ def test_gzip_that_the_peek_could_not_see(monkeypatch, tmp_path):
     t = dict(slug="x_regence_abc123", name="Regence", state="OR", url="https://x.test/toc.json", source="t")
     r = ex.one(catalog.Store(a.out), t, a)
     assert r["ok"] and r["ein_rows"] == 2, r
+
+
+def test_a_sapphire_hub_is_read_as_one_list_of_employer_indexes(monkeypatch, tmp_path):
+    """Zenith American, HealthComp, ACS and others sit on Zelis's Sapphire MRF Hub: a page ("portal only") whose own data
+    files list one small index per employer. Newest month only; a suppressed index and an older month are left out."""
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    root = "https://tpa.sapphiremrfhub.com/"
+
+    def toc(sponsor, ein, net):
+        return json.dumps({"reporting_entity_name": "TPA Inc", "last_updated_on": "2026-12-01", "version": "1.0.0",
+                           "reporting_structure": [{"reporting_plans": [{"plan_name": sponsor + " PPO", "plan_id_type": "EIN",
+                                                                         "plan_id": ein, "plan_market_type": "group"}],
+                                                    "in_network_files": [{"description": net, "location": f"https://f.test/2026-12-01_{net}_in-network-rates.json"}]}]}).encode()
+    pages = {
+        root + "page-data/index/page-data.json": json.dumps({"staticQueryHashes": ["1", "2"]}).encode(),
+        root + "page-data/sq/d/1.json": json.dumps({"data": {"allTocsJson": {"edges": [
+            {"node": {"url": root + "tocs/202612/2026-12-01_acme_index.json", "is_suppressed": False}},
+            {"node": {"url": root + "tocs/202612/2026-12-01_bolt_index.json", "is_suppressed": False}},
+            {"node": {"url": root + "tocs/202612/2026-12-01_hidden_index.json", "is_suppressed": True}},
+            {"node": {"url": root + "tocs/202611/2026-11-01_acme_index.json", "is_suppressed": False}}]}}}).encode(),
+        root + "page-data/sq/d/2.json": json.dumps({"data": {"allTocsJson": {"edges": []}}}).encode(),
+        root + "tocs/202612/2026-12-01_acme_index.json": toc("ACME", "123456789", "net-a"),
+        root + "tocs/202612/2026-12-01_bolt_index.json": toc("BOLT", "987654321", "net-b"),
+    }
+    asked = []
+
+    class Page(Resp):
+        def json(self):
+            return json.loads(self.content)
+
+    def get(u, **kw):
+        asked.append(u)
+        if u in pages:
+            return Page(pages[u])
+        gone = Page(b"{}")
+        gone.status_code = 404
+        return gone
+    monkeypatch.setattr(catalog.requests, "get", get)
+    a = args(tmp_path)
+    t = dict(slug=ex.slug_of("TPA Inc", root), name="TPA Inc", state="FL", url=root, source="Sapphire MRF Hub", kind="sapphire")
+    r = ex.one(catalog.Store(a.out), t, a)
+    assert r["error"] == "" and r["ok"]
+    assert (r["plan_rows"], r["ein_rows"], r["networks"], r["month"]) == (2, 2, 2, "2026-12")
+    assert not any("hidden" in u or "202611" in u for u in asked)
+    assert catalog.FILELIST is False and catalog.blob_structures is not ex.hub_structures   # the catalog is left as it was
+
+
+def test_hubs_on_file_are_targets_and_their_single_indexes_are_not():
+    ts = ex.targets()
+    hubs = [t for t in ts if t.get("kind") == "sapphire"]
+    assert hubs and all(t["url"].endswith(".sapphiremrfhub.com/") for t in hubs)
+    assert not any(".sapphiremrfhub.com/tocs/" in t["url"] for t in ts)
+    assert len({t["slug"] for t in ts}) == len(ts)

@@ -1,0 +1,41 @@
+{
+ "_note": "Trimmed copy of Blue Cross and Blue Shield of Kansas's own table of contents: only Kansas's own files (plan code 150). Downloaded by hand by Betsy on Dec 16, 2026 because the insurer's index refuses the bot. Full copy beside this file (.json.gz). Links are signed until 2027-01-21; replace both files each month.",
+ "reporting_entity_name": "Blue Cross and Blue Shield of Kansas",
+ "reporting_entity_type": "Health Insurance Network",
+ "last_updated_on": "2026-12-01",
+ "version": "2.0.0",
+ "reporting_structure": [
+  {
+   "in_network_files": [
+    {
+     "description": "Host Plan Code Description -> Blue Cross and Blue Shield of Kansas - Topeka; Network Code Description -> TRADITIONAL PROVIDERS",
+     "location": "https://bcbsks.mrf.bcbs.com/2026-12_150_20D0_in-network-rates.json.gz?&Expires=1800540055&Signature=kMUPm5L8wJ8JdGgl7K9VEFG~6M6EwIfcH--bKqkLlNY3Kh9F1h4ugg2d4dFBhGHk6YGyFcckvXuX~yRTt8s8w~9DnDecxXHQRkXs5PvM3p9KdrdU8lvDBJTFqRGU3PJImKojkukawEc-juK3oXhzicCD896VWYly23atGQtx18pBngE3gipvx7TkWSLtv-yanlP-bJ7X7d7N38y5vsxcz3aFQt-bh1NpYywcjwbtbQGT2LSK8gtoZx6xO3PDdG~SZ3E3oFg-vogKHydCk2QvoP~IUqhcQge0Ok4qj2-3b-lnOfk~X6YEA1F1z~0qoCP8yPFOu1u1UfiCPaZQIPo3nQ__&Key-Pair-Id=K27TQMT39R1C8A"
+    }
+   ]
+  },
+  {
+   "in_network_files": [
+    {
+     "description": "Host Plan Code Description -> Blue Cross and Blue Shield of Kansas - Topeka; Network Code Description -> SOLUTIONS CAP (SLCAP)",
+     "location": "https://bcbsks.mrf.bcbs.com/2026-12_150_20K0_in-network-rates.json.gz?&Expires=1800540055&Signature=iFh75h90egbhatbuaYPsXe14DtVAPy~922ZvXX5PM-108dxEDwnzn~~QF2sIwgDbxaGnK3LJpKG2OvMlyfBK6Da3P~xTN3QIzOvw~4e7yl~RdgVdUxF1NZmFPdifNlEIe4PNhUATu2XL~pVmirufrn1RmpkNRdmplO2ljymUxl5JwfjumYGzyi~W9uLsUqBBfupOeADArq9FFm9BKwyiCeTTKSXBwNqNg0Hkk3ttFi1oi~acR30xtNzlvE8cA2aYCJ~enprJajJ-Wc1CvcXkjk74pJb5elrW8u54YGDtBPTQTCZJH96LGwIr1AiCNPxh8xitlx73GbyoENL0OSDqDw__&Key-Pair-Id=K27TQMT39R1C8A"
+    }
+   ]
+  },
+  {
+   "in_network_files": [
+    {
+     "description": "Host Plan Code Description -> Blue Cross and Blue Shield of Kansas - Topeka; Network Code Description -> BLUE CHOICE",
+     "location": "https://bcbsks.mrf.bcbs.com/2026-12_150_20B0_in-network-rates.json.gz?&Expires=1800540055&Signature=4DW~9RMRrpk1Xu811bOupVv6MmwQR9PB5B~weYA3YJ1XB1rJVsz6gDYrf0LHyTpj5bAolze4YfSX9JVn-iWE35WjRJlaf9RqFOnfHHvWLYPxYA8XECluchjD6dmckKMGRJa1XrvPTpa8OIK2i-Khw75UQLdqfq9o--L9HlBEtdy~jYeNbfq4QpwCbAVOV8P6FtCTM6S9s1AgcsTFFUf9CW2vq09ThCiEyDuY1qyqwdLUTez3MY3V4qt3LjFfRdx7JmioN9LJa2~cK5TnpkoAH4e8qZ8Tv43M2xtcsrO9YWqHpjqM6ICIMBz01S3m56qiwJRkXHGyd9v8eGxwRpcArw__&Key-Pair-Id=K27TQMT39R1C8A"
+    }
+   ]
+  },
+  {
+   "in_network_files": [
+    {
+     "description": "Host Plan Code Description -> Blue Cross and Blue Shield of Kansas - Topeka; Network Code Description -> SOLUTIONS CHOICE (SLCHO)",
+     "location": "https://bcbsks.mrf.bcbs.com/2026-12_150_20L0_in-network-rates.json.gz?&Expires=1800540055&Signature=KmvlnaUTP28qTHQcnMfHNudrx11xbWb9ytkAcWBGDosr6nTBm~Zv7IBgeB9wof52hJ1ySOdHDmHNkMF6QcCgQXmJJY-SgXANqSdz27eRUiqUqjQ6oL3lncRyr7oEAk47LSNJDBbnwX05KIZASvDlR3M9m9Gfx6m1gwK3IJf1LYiGSRBplhX8xR2P9ptIO3bBkDkL32WF2lGDT31FWcwn-0jiS19PPQukSVej9KKzbrgpWPGu5~UAjW4TMQo6F2RGXNtwbcLt-3WucVBTKZlKNQ03BHVJggBtXBw5Yu1IKpJ6LdFHwy1xlUvkb47OGl2hcrYBnl6JkoNfcnH-PKH4kA__&Key-Pair-Id=K27TQMT39R1C8A"
+    }
+   ]
+  }
+ ]
+}
