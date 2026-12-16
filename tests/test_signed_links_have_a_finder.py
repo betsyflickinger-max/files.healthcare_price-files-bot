@@ -29,6 +29,9 @@ HOSTS = (
     "hmhs.com/files/378/pa/",
     "hmhs.com/files/070/del/",
     "hmhs.com/files/443/wv/",
+    "hmhs.com/files/320/nd/",   # Dec 16, 2026: BCBS North Dakota, Minnesota and Wyoming had the same gap (208 rows)
+    "hmhs.com/files/720/mn/",
+    "hmhs.com/files/460/wy/",
 )
 
 
@@ -57,7 +60,7 @@ def fixed():
 
 def test_the_rows_found_on_dec_16_read_the_table_of_contents():
     got = fixed()
-    assert len(got) == 73
+    assert len(got) == 281
     for f, r in got:
         assert r["finder"] == "toc_match", (f, r["slot"])
         loc, pat = r["finder_arg"].split("|", 1)
@@ -104,3 +107,9 @@ def test_a_file_missing_from_the_table_of_contents_is_reported_not_guessed(monke
     )
     out = find_links.find(r, date(2026, 12, 16), date(2026, 10, 1))
     assert not out["found"] and "table of contents" in out["how"]
+
+
+def test_a_year_folder_in_an_index_link_follows_the_date():
+    t = "https://x.test/mrf/{y}/{date}_index.json"
+    assert find_links.fill(t, date(2026, 12, 1)) == "https://x.test/mrf/2026/2026-12-01_index.json"
+    assert find_links.fill(t, date(2027, 1, 1)) == "https://x.test/mrf/2027/2027-01-01_index.json"
