@@ -1,0 +1,56 @@
+name: New York provider network file -> tables
+
+# Dec 16, 2026 (Betsy: yes to reading the two New York files into tables in Backblaze). directory/ny_pnds_tables.py reads
+# the zip that ny-provider-network-file.yml saved (about 967 MB; a 15 GB and a 530 MB CSV inside) into parquet tables under
+# data/directory/ny_pnds/<dataset id>/<zip fingerprint>/, every column kept as text under the state's own name, every row
+# carrying its source. It writes a note with row counts and every oddity. A zip already read is not read again.
+# Manual only. Free GitHub machine. It rents nothing and downloads only our own saved copy.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: "health.data.ny.gov dataset id (nug7-a3af = 2025 Quarter 4)"
+        default: "nug7-a3af"
+      only:
+        description: "Read only CSVs whose name contains this (blank = all)"
+        default: ""
+      dry:
+        description: "Read and count only; save nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ny-provider-network-tables
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  ny-tables:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      DATASET: ${{ inputs.dataset || 'nug7-a3af' }}
+      ONLY: ${{ inputs.only || '' }}
+      DRY: ${{ inputs.dry && '--dry' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt pyarrow
+      - run: unzip -v | head -1
+      - run: python directory/ny_pnds_tables.py --dataset "$DATASET" --only "$ONLY" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
