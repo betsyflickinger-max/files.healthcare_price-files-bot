@@ -29,7 +29,7 @@ HOSTS = (
     "hmhs.com/files/378/pa/",
     "hmhs.com/files/070/del/",
     "hmhs.com/files/443/wv/",
-    "hmhs.com/files/320/nd/",   # Dec 16, 2026: BCBS North Dakota, Minnesota and Wyoming had the same gap (208 rows)
+    "hmhs.com/files/320/nd/",  # Dec 16, 2026: BCBS North Dakota, Minnesota and Wyoming had the same gap (208 rows)
     "hmhs.com/files/720/mn/",
     "hmhs.com/files/460/wy/",
 )
@@ -111,5 +111,57 @@ def test_a_file_missing_from_the_table_of_contents_is_reported_not_guessed(monke
 
 def test_a_year_folder_in_an_index_link_follows_the_date():
     t = "https://x.test/mrf/{y}/{date}_index.json"
-    assert find_links.fill(t, date(2026, 12, 1)) == "https://x.test/mrf/2026/2026-12-01_index.json"
-    assert find_links.fill(t, date(2027, 1, 1)) == "https://x.test/mrf/2027/2027-01-01_index.json"
+    assert (
+        find_links.fill(t, date(2026, 12, 1))
+        == "https://x.test/mrf/2026/2026-12-01_index.json"
+    )
+    assert (
+        find_links.fill(t, date(2027, 1, 1))
+        == "https://x.test/mrf/2027/2027-01-01_index.json"
+    )
+
+
+# Dec 16, 2026: BCBS South Carolina, BlueChoice SC and Priority Health put the month in the file name. Their rows held
+# October's name and nothing else, so every try got "no such file" (403) while December's file was up.
+def month_named():
+    return [
+        r
+        for _, r in rows()
+        if "d2vbl1kcu4hfid" in r["current_url"]
+        or "priorityhealthtransparencymrfs" in r["current_url"]
+    ]
+
+
+def test_month_named_files_can_move_to_the_next_month():
+    got = month_named()
+    assert len(got) == 14
+    for r in got:
+        if "d2vbl1kcu4hfid" in r["current_url"]:
+            loc, pat = r["finder_arg"].split("|", 1)
+            assert r["finder"] == "toc_match" and loc.endswith("/bcbssc_index.json")
+            assert re.search(pat, r["current_url"])
+            assert re.search(pat, r["current_url"].replace("2026-10-01", "2026-12-01"))
+        else:
+            assert (
+                find_links.fill(r["url_template"], date(2026, 10, 1))
+                == r["current_url"]
+            )
+            assert "/2026_12_01_priority_health_" in find_links.fill(
+                r["url_template"], date(2026, 12, 1)
+            )
+
+
+def test_a_supplement_file_is_not_taken_for_the_main_file():
+    main = [
+        r
+        for r in month_named()
+        if r["current_url"].endswith("_bluecross_AI_in-network-rates_1_of_1.json.gz")
+    ]
+    assert len(main) == 1
+    pat = main[0]["finder_arg"].split("|", 1)[1]
+    assert not re.search(
+        pat,
+        main[0]["current_url"].replace(
+            "in-network-rates_1_of_1", "in-network-rates_CB_1_of_1"
+        ),
+    )
