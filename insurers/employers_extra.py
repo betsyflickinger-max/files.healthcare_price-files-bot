@@ -24,6 +24,7 @@ Env: R2_* (without them, --out DIR writes the same files locally).
 
 import argparse
 import csv
+import glob
 import gzip
 import hashlib
 import json
@@ -38,6 +39,7 @@ from datetime import date, datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import catalog
+import find_links
 
 # Indexes of the five catalog insurers that the searches also found under a state's name: already in catalog.py.
 FIVE = re.compile(
@@ -57,12 +59,12 @@ def targets(root=None):
     root = root or os.path.dirname(HERE)
     out, seen = [], set()
 
-    def add(name, state, url, src):
+    def add(name, state, url, src, template=False):
         url, name = (url or "").strip(), (name or "").strip()
         key = url.split("?")[0]
         if (
             not url.startswith("http")
-            or "{" in url
+            or ("{" in url and not template)
             or key in seen
             or not name
             or FIVE.search(name)
@@ -91,7 +93,29 @@ def targets(root=None):
     # Dec 16, 2026 (Betsy: get every administrator's files read): administrators on Zelis's Sapphire MRF Hub post one small
     # index per employer behind a page the searches call "portal only". The page's own data lists every index, so one hub
     # is one target (kind "sapphire") and its single employer indexes found earlier are dropped in its favour.
+    # Dec 16, 2026 (Betsy: find employer indexes for Highmark, Independence and the others missing): the pick lists
+    # already name a table of contents for about twenty insurers (finder toc_match). Each one is an employer-list source
+    # too. A dated link keeps its {date} here, so its slug is the same every month, and is filled in when it is read.
+    # Left out: the Oklahoma index other Blues borrow for out-of-state rates (HCSC's own catalog reads it) and the
+    # trimmed Kansas copy (the full copy is on the watch list).
+    picks = {}
+    for path in sorted(glob.glob(os.path.join(HERE, "networks*.csv"))):
+        with open(path, encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                loc, bar, _ = (r.get("finder_arg") or "").partition("|")
+                if r.get("finder") == "toc_match" and bar and (r.get("insurer") or "").strip():
+                    names = picks.setdefault(loc.strip(), {})
+                    names[r["insurer"].strip()] = names.get(r["insurer"].strip(), 0) + 1
+    picks = {
+        loc: max(sorted(names), key=names.get)
+        for loc, names in picks.items()
+        if not re.search(r"Blue-Cross-and-Blue-Shield-of-Oklahoma_index|raw\.githubusercontent\.com", loc)
+    }
     hubs = {}
+    for loc, name in sorted(picks.items()):
+        m = re.match(r"https://([a-z0-9-]+\.sapphiremrfhub\.com)/", loc)
+        if m:  # one employer's index on a hub: read the whole hub instead
+            hubs.setdefault(m.group(1), dict(issuer=name, state=""))
     with open(os.path.join(root, "data", "insurer_sources.csv"), encoding="utf-8") as f:
         for r in csv.DictReader(f):
             m = re.match(r"https://([a-z0-9-]+\.sapphiremrfhub\.com)(/|$)", (r.get("url") or "").strip())
@@ -113,6 +137,9 @@ def targets(root=None):
                         r.get("url"),
                         "index_watch_extra",
                     )
+    for loc, name in sorted(picks.items()):
+        if not re.match(r"https://[a-z0-9-]+\.sapphiremrfhub\.com/", loc):
+            add(name, "", loc, "pick list", template=True)
     return out
 
 
@@ -275,6 +302,9 @@ def one(st, t, a):
                 return r
         else:
             url = t["url"]
+            if t["source"] == "pick list":  # this month's dated link, or the index a directory file points to
+                url = find_links._toc_url(url, date.today())
+                r["index"] = url.split("?")[0]
             kind, gz, code = looks_like(url)
             if code in (403, 404, 410):  # last month's dated link: look for this month's
                 newer = fresh(url)
