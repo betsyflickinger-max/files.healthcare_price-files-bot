@@ -3,7 +3,9 @@ name: State exchange files (CMS) + 51-state directory checklist
 # Dec 16, 2026 (Betsy: "we need them for all 50-51 states", yes to steps 1 and 2). Two small steps:
 #  1. directory/sbe_puf.py saves CMS's public-use zip for every state that runs its own exchange (21 zips, about 17 MB in
 #     all) under raw/cms/state-exchange-puf/, and one table of every insurer network in those states.
-#  2. directory/state_checklist.py writes data/directory/state_checklist.csv: one row per state, which sources we hold.
+#  2. directory/cms_url_list.py saves the three earlier CMS marketplace lists (small spreadsheets).
+#  3. directory/state_checklist.py writes data/directory/state_checklist.csv: one row per state, which sources we hold,
+#     including the price-file roster (how many roster tables are saved for the area that reads the state).
 # Manual only. Free GitHub machine, a few minutes. It rents nothing and reads no insurer file.
 
 on:
@@ -47,6 +49,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt openpyxl
       - run: python directory/sbe_puf.py --year "$YEAR" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
+      # Dec 16, 2026 (Betsy: yes): the three earlier marketplace lists, so a state that left healthcare.gov (Illinois after
+      # 2025, Georgia after 2024, Virginia after 2023) keeps its insurers' addresses. Unchanged lists are not saved again.
+      - run: python directory/cms_url_list.py --years "$((YEAR-1)),$((YEAR-2)),$((YEAR-3))" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
       - run: python directory/state_checklist.py --year "$YEAR" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
