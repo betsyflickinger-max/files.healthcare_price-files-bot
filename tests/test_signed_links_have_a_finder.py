@@ -1,0 +1,106 @@
+"""A signed link stops working on its Expires date, so a list row that holds one must say where to get a fresh one.
+
+Dec 16, 2026: 39 Blue Cross files (Highmark PA, DE and WV, Independence, BCBS Vermont, BCBS Kansas) were given up on
+because their rows held a link signed until Nov 21 and no finder. Each row now reads the insurer's own table of contents.
+"""
+
+import csv
+import json
+import re
+import sys
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "insurers"))
+sys.path.insert(0, str(ROOT / "bot"))
+import find_links
+
+LISTS = sorted((ROOT / "insurers").glob("networks*.csv"))
+HOSTS = (
+    "highmarkbcbspa.",
+    "highmarkbspa.",
+    "highmarkbcbsde.",
+    "highmarkbcbswv.",
+    "independencebc.",
+    "bcbsvt.",
+    "bcbsks.",
+    "hmhs.com/files/363/pa/",
+    "hmhs.com/files/378/pa/",
+    "hmhs.com/files/070/del/",
+    "hmhs.com/files/443/wv/",
+)
+
+
+def rows():
+    for f in LISTS:
+        with open(f, newline="") as fh:
+            for r in csv.DictReader(fh):
+                yield f.name, r
+
+
+def test_every_signed_link_has_a_finder():
+    bare = [
+        (f, r["slot"])
+        for f, r in rows()
+        if r["enabled"] == "yes"
+        and "Expires=" in r["current_url"]
+        and not r["finder"]
+        and not r["url_template"]
+    ]
+    assert bare == []
+
+
+def fixed():
+    return [(f, r) for f, r in rows() if any(h in r["current_url"] for h in HOSTS)]
+
+
+def test_the_rows_found_on_dec_16_read_the_table_of_contents():
+    got = fixed()
+    assert len(got) == 73
+    for f, r in got:
+        assert r["finder"] == "toc_match", (f, r["slot"])
+        loc, pat = r["finder_arg"].split("|", 1)
+        assert loc.startswith("https://")
+        assert re.search(pat, r["current_url"].split("?")[0]), (
+            f,
+            r["slot"],
+        )  # the pattern is this row's own file
+
+
+def test_the_newest_month_and_its_fresh_signature_are_taken(monkeypatch):
+    for f, r in fixed():
+        old = r["current_url"].split("?")[0]
+        new = re.sub(r"/2026-(09|10)", "/2026-12", old, count=1)
+        assert new != old
+        other = old.replace("in-network-rates", "allowed-amounts")
+        toc = json.dumps(
+            {
+                "reporting_structure": [
+                    {
+                        "in_network_files": [
+                            {"location": old + "?Expires=1&Signature=old"},
+                            {"location": new + "?Expires=9&Signature=new"},
+                            {"location": other + "?Expires=9&Signature=x"},
+                        ]
+                    }
+                ]
+            }
+        )
+        monkeypatch.setattr(find_links, "_toc_url", lambda l, today: l)
+        monkeypatch.setattr(find_links, "_get", lambda url, toc=toc, **kw: toc)
+        out = find_links.find(r, date(2026, 12, 16), date(2026, 10, 1))
+        assert out["found"] and out["url"] == new + "?Expires=9&Signature=new", (
+            f,
+            r["slot"],
+        )
+
+
+def test_a_file_missing_from_the_table_of_contents_is_reported_not_guessed(monkeypatch):
+    r = fixed()[0][1]
+    monkeypatch.setattr(find_links, "_toc_url", lambda l, today: l)
+    monkeypatch.setattr(
+        find_links, "_get", lambda url, **kw: '{"reporting_structure": []}'
+    )
+    out = find_links.find(r, date(2026, 12, 16), date(2026, 10, 1))
+    assert not out["found"] and "table of contents" in out["how"]
