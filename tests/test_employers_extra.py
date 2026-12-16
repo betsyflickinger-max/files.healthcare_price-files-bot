@@ -34,7 +34,8 @@ class Resp:
         self.content, self.raw, self.status_code, self.headers = body[:65536], io.BytesIO(body), 200, {}
 
     def raise_for_status(self):
-        pass
+        if self.status_code >= 400:
+            raise catalog.requests.HTTPError(f"{self.status_code} Client Error")
 
 
 def args(tmp_path, **kw):
@@ -78,3 +79,24 @@ def test_a_price_file_link_is_not_read(monkeypatch, tmp_path):
     r = ex.one(catalog.Store(a.out), t, a)
     assert not r["ok"] and "price file" in r["error"]
     assert not (Path(a.out) / "bot" / "catalog" / t["slug"]).exists()
+
+
+def test_gzip_without_a_gz_name_and_a_stale_dated_link(monkeypatch, tmp_path):
+    """Regence and Arkansas Blue send gzip under a plain .json name; Moda's October link is gone once December is posted."""
+    from datetime import date
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    live = f"https://x.test/mrf/{date.today():%Y-%m}-01_small-blue_index.json"
+
+    def get(u, **kw):
+        if u.split("#")[0] == live:
+            return Resp(gzip.compress(TOC))
+        gone = Resp(b"Not Found")
+        gone.status_code = 404
+        return gone
+    monkeypatch.setattr(catalog.requests, "get", get)
+    a = args(tmp_path)
+    old = "https://x.test/mrf/2025-01-01_small-blue_index.json"
+    t = dict(slug=ex.slug_of("Small Blue", old), name="Small Blue", state="OR", url=old, source="t")
+    r = ex.one(catalog.Store(a.out), t, a)
+    assert r["ok"] and r["ein_rows"] == 2 and r["index"] == live, r

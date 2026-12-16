@@ -100,24 +100,51 @@ def targets(root=None):
     return out
 
 
+DATED = re.compile(r"\d{4}-\d{2}(-\d{2})?")
+
+
+def fresh(url):
+    """A dated link (…/2026-10-01_Name_index.json) stops answering when the insurer posts the next month. Return the
+    same link with the newest month that answers (next month, this month, then the two before), or '' when none does."""
+    m = DATED.search(url.split("?")[0])
+    if not m:
+        return ""
+    t = date.today()
+    for back in (-1, 0, 1, 2):
+        y, mo = t.year, t.month - back
+        while mo < 1:
+            y, mo = y - 1, mo + 12
+        while mo > 12:
+            y, mo = y + 1, mo - 12
+        u = url[: m.start()] + f"{y:04d}-{mo:02d}" + ("-01" if m.group(1) else "") + url[m.end() :]
+        if u == url:
+            continue
+        try:
+            r = catalog.requests.get(u, headers={"User-Agent": catalog.UA, "Range": "bytes=0-0"}, timeout=60)
+            if r.status_code in (200, 206):
+                return u
+        except Exception:
+            pass
+    return ""
+
+
 def looks_like(url):
-    """'index', 'price file' or '' (can't tell) from the first 64 KB: a price file is huge and holds no employer list."""
+    """(kind, gzipped, http status) from the first 64 KB. kind is 'index', 'price file' or '' (can't tell): a price file
+    is huge and holds no employer list. gzipped: some insurers send a gzip file under a name that doesn't end in .gz."""
     try:
-        hb = catalog.requests.get(
-            url,
-            headers={"User-Agent": catalog.UA, "Range": "bytes=0-65535"},
-            timeout=60,
-        ).content
+        r = catalog.requests.get(url, headers={"User-Agent": catalog.UA, "Range": "bytes=0-65535"}, timeout=60)
+        hb, gz = r.content, False
         if hb[:2] == b"\x1f\x8b":
-            hb = zlib.decompressobj(16 + 15).decompress(hb)
+            hb, gz = zlib.decompressobj(16 + 15).decompress(hb), True
         t = hb[:200000].decode("utf-8", "replace")
     except Exception:
-        return ""
+        return "", False, 0
+    code = getattr(r, "status_code", 200)
     if '"reporting_structure"' in t:
-        return "index"
+        return "index", gz, code
     if '"in_network"' in t or '"provider_references"' in t or '"negotiated_rates"' in t:
-        return "price file"
-    return ""
+        return "price file", gz, code
+    return "", gz, code
 
 
 def one(st, t, a):
@@ -139,12 +166,19 @@ def one(st, t, a):
     emp = os.path.join(a.work, f"{t['slug']}_employers.csv.gz")
     sets = emp.replace("_employers.csv.gz", "_network_sets.csv.gz")
     try:
-        if looks_like(t["url"]) == "price file":
+        url = t["url"]
+        kind, gz, code = looks_like(url)
+        if code in (403, 404, 410):  # last month's dated link: look for this month's
+            newer = fresh(url)
+            if newer:
+                url, r["index"] = newer, newer.split("?")[0]
+                kind, gz, code = looks_like(url)
+        if kind == "price file":
             r["error"] = "the link is a price file, not a table of contents"
             return r
-        head, nets, counts = catalog.read_index(
-            t["url"], int(a.max_mb * 1e6) if a.max_mb else 0, emp
-        )
+        if gz and not url.split("#")[0].endswith(".gz"):
+            url += "#.gz"  # catalog.read_index unzips by the link's ending; text after # is never sent to the insurer
+        head, nets, counts = catalog.read_index(url, int(a.max_mb * 1e6) if a.max_mb else 0, emp)
         r.update(
             bytes_read=counts["bytes_read"],
             plan_rows=counts["plans"],
