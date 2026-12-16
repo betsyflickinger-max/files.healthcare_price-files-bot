@@ -1,0 +1,53 @@
+name: Marketplace directory URL list (CMS)
+
+# Dec 16, 2026 (Betsy: "pull the CMS file you referenced and save in backblaze"). directory/cms_url_list.py downloads CMS's
+# Machine-readable URL Public Use File (one row per marketplace issuer, with the address of its index file, which leads to
+# that issuer's provider directory files) and saves it in storage: the file as served under raw/cms/marketplace-url-list/,
+# and the same rows as a table at data/marketplace/url_list_py<year>.csv. A file that has not changed is not saved again.
+# Free GitHub machine, under a minute. It rents nothing and reads no insurer file.
+
+on:
+  schedule:
+    - cron: "23 14 6 * *"   # the 6th of each month, 8:23am Central (CMS updates the list a few times a year)
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Plan years, comma separated"
+        default: "2026"
+      dry:
+        description: "Download and read only; save nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: marketplace-url-list
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  url-list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      YEARS: ${{ inputs.years || '2026' }}
+      DRY: ${{ inputs.dry && '--dry' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt openpyxl
+      - run: python directory/cms_url_list.py --years "$YEARS" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
