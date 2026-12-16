@@ -1,0 +1,52 @@
+name: State exchange files (CMS) + 51-state directory checklist
+
+# Dec 16, 2026 (Betsy: "we need them for all 50-51 states", yes to steps 1 and 2). Two small steps:
+#  1. directory/sbe_puf.py saves CMS's public-use zip for every state that runs its own exchange (21 zips, about 17 MB in
+#     all) under raw/cms/state-exchange-puf/, and one table of every insurer network in those states.
+#  2. directory/state_checklist.py writes data/directory/state_checklist.csv: one row per state, which sources we hold.
+# Manual only. Free GitHub machine, a few minutes. It rents nothing and reads no insurer file.
+
+on:
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Plan year"
+        default: "2026"
+      dry:
+        description: "Read only; save nothing"
+        type: boolean
+        default: false
+
+concurrency:
+  group: state-directory-checklist
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  checklist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      YEAR: ${{ inputs.year || '2026' }}
+      DRY: ${{ inputs.dry && '--dry' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python directory/sbe_puf.py --year "$YEAR" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: python directory/state_checklist.py --year "$YEAR" $DRY | tee -a "$GITHUB_STEP_SUMMARY"
