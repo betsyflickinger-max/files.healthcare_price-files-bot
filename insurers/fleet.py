@@ -100,6 +100,16 @@ def _get_many(s3, b, keys):
 import os as _os
 JOB_CACHE = _os.environ.get("FLEET_JOB_CACHE", "/tmp/fleet_jobs_cache.json")
 _JOBS = {}   # key -> [etag, job]
+# Dec 15, 2026 (Betsy OK'd): tickets that are listed in the queue but could not be read on the last jobs() call (storage
+# answered "SlowDown", a daily cap, or any other error). _get() gives None for those just as for a ticket that is gone,
+# so the bot saw "no ticket and no result" for files still waiting in line and counted a failed try. Three of those and
+# it gave up on a file no machine had touched (az pl-1if and b1 pl-4hi, Dec 12, while storage was refusing downloads).
+_UNREAD = set()   # job ids
+
+
+def unread_jobs():
+    """Job ids whose ticket is in the queue listing but could not be read just now. They are waiting, not gone."""
+    return set(_UNREAD)
 
 
 def jobs(s3, b):
@@ -119,6 +129,8 @@ def jobs(s3, b):
         if j:
             _JOBS[k] = [listed[k], j]
     _JOBS = {k: v for k, v in _JOBS.items() if k in listed}
+    _UNREAD.clear()
+    _UNREAD.update(k[len(Q):-len(".json")] for k in listed if k not in _JOBS)
     try:
         tmp = JOB_CACHE + ".tmp"
         json.dump(_JOBS, open(tmp, "w"))
