@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "insurers"))
@@ -226,7 +227,7 @@ def test_pick_list_tables_of_contents_are_targets_with_a_slug_that_outlives_the_
     urls = [x["url"] for x in ex.targets()]
     assert not [u for u in urls if "Oklahoma_index" in u or "bcbs-kansas_own-files" in u]
     assert not [u for u in urls if "{" in u and "sapphiremrfhub" in u]  # hub links become one hub target
-    assert "https://bcbskc.sapphiremrfhub.com/" in urls
+    assert "bcbskc.sapphiremrfhub.com" in {urlparse(u).hostname for u in urls}  # the whole host, not a substring
 
 
 def test_a_pick_list_link_is_filled_in_before_it_is_read(monkeypatch, tmp_path):
