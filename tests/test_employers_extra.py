@@ -166,3 +166,54 @@ def test_hubs_on_file_are_targets_and_their_single_indexes_are_not():
     assert hubs and all(t["url"].endswith(".sapphiremrfhub.com/") for t in hubs)
     assert not any(".sapphiremrfhub.com/tocs/" in t["url"] for t in ts)
     assert len({t["slug"] for t in ts}) == len(ts)
+
+
+def _hub(monkeypatch, tmp_path, bad_status):
+    """A hub with three employer indexes, one of which answers bad_status every time."""
+    monkeypatch.delenv("R2_ACCOUNT_ID", raising=False)
+    monkeypatch.setattr(catalog, "STRIP_DATE", True)
+    monkeypatch.setattr(ex.time, "sleep", lambda s: None)
+    root = "https://tpa.sapphiremrfhub.com/"
+    names = ["acme", "bolt", "cray"]
+    edges = [{"node": {"url": f"{root}tocs/202612/2026-12-01_{n}_index.json", "is_suppressed": False}} for n in names]
+    tries = {}
+
+    class Page(Resp):
+        def json(self):
+            return json.loads(self.content)
+
+    def get(u, **kw):
+        tries[u] = tries.get(u, 0) + 1
+        if u.endswith("page-data/index/page-data.json"):
+            return Page(json.dumps({"staticQueryHashes": ["1"]}).encode())
+        if u.endswith("sq/d/1.json"):
+            return Page(json.dumps({"data": {"allTocsJson": {"edges": edges}}}).encode())
+        if "_cray_" in u:
+            bad = Page(b"busy")
+            bad.status_code = bad_status
+            return bad
+        n = u.rsplit("_", 2)[1]
+        return Page(json.dumps({"reporting_entity_name": "TPA", "last_updated_on": "2026-12-01", "reporting_structure": [
+            {"reporting_plans": [{"plan_name": n, "plan_id_type": "EIN", "plan_id": "123456789", "plan_market_type": "group"}],
+             "in_network_files": [{"description": n, "location": f"https://f.test/2026-12-01_{n}_in-network-rates.json"}]}]}).encode())
+    monkeypatch.setattr(catalog.requests, "get", get)
+    a = args(tmp_path)
+    t = dict(slug=ex.slug_of("TPA Inc", root), name="TPA Inc", state="FL", url=root, source="Sapphire MRF Hub", kind="sapphire")
+    r = ex.one(catalog.Store(a.out), t, a)
+    return r, tries, Path(a.out) / "bot" / "catalog" / t["slug"]
+
+
+def test_a_hub_that_only_partly_downloads_is_not_saved_and_says_so(monkeypatch, tmp_path):
+    """Dec 16, 2026: Allied Benefit's hub gave 239,807 plans in one run and 8,881 in the next, silently."""
+    r, tries, saved = _hub(monkeypatch, tmp_path, 503)
+    assert not r["ok"] and "1 of 3 employer indexes did not download" in r["error"] and "NOT saved" in r["error"]
+    assert max(n for u, n in tries.items() if "_cray_" in u) == 4       # tried four times before giving up
+    assert not saved.exists()                                            # nothing saved, so an older full list stays
+
+
+def test_a_hub_index_that_is_gone_at_the_source_is_counted_and_the_rest_is_saved(monkeypatch, tmp_path):
+    r, tries, saved = _hub(monkeypatch, tmp_path, 404)
+    assert r["ok"] and r["ein_rows"] == 2 and r["index_files_missing"] == 1 and r["index_files_failed"] == 0
+    assert "2 of 3 employer indexes read, 1 gone at the source (404)" == r["note"]
+    assert max(n for u, n in tries.items() if "_cray_" in u) == 1       # a 404 is an answer, not retried
+    assert (saved / "latest.json").exists()
