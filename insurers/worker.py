@@ -99,6 +99,16 @@ def exists(key):
 
 SHARE_READS = os.environ.get("SHARE_READS", "1") != "0"   # Oct 24, 2026: one read of a file for every area waiting on it
 SHARE_MAX = 6                                             # at most this many areas per read (memory for the provider lists)
+# Dec 16, 2026 (Betsy: "yes split aetna"): the biggest files (the 32 GB tier: Aetna's national files, billions of rows per
+# area) are read one area per machine again. On Dec 9-11 a read shared by 4 or 5 areas took days and ran out of memory
+# writing each area's rows, while one area alone took 3 to 13 hours. Smaller files still share one read.
+SHARE_BELOW_MEM = int(os.environ.get("SHARE_BELOW_MEM", "32"))   # a job that needs this much memory or more is never shared
+
+
+def may_share(job, machine_mem, gha=False):
+    """True when this job's file may be read once for several areas on this machine."""
+    return bool(SHARE_READS and job.get("kind", "insurer") == "insurer" and job.get("fields_only") != "1"
+                and not gha and machine_mem >= 16 and int(job.get("mem", 8) or 8) < SHARE_BELOW_MEM)
 HISTORY = "history/insurers/"   # every replaced insurer table, by month replaced; kept permanently
 
 
@@ -516,8 +526,7 @@ def queue_main():
         # Oct 24, 2026 (Betsy OK'd): a national file waiting for several areas (e.g. Aetna's for Texas, the seven states,
         # the Northeast and the West) is read once for all of them instead of once per area on separate machines.
         sibs = []
-        if (SHARE_READS and job.get("kind", "insurer") == "insurer" and job.get("fields_only") != "1"
-                and not os.environ.get("GHA_WORKER") and who["mem"] >= 16):
+        if may_share(job, who["mem"], bool(os.environ.get("GHA_WORKER"))):
             base = fleet.link_key(job["url"])
             cl2 = fleet.claims(s3, B)
             for jid2, j2 in js.items():
