@@ -96,9 +96,58 @@ def employer_gap(comp_rows):
 
 
 def read_list():
-    """(state, reading-list insurer) pairs the bot reads, with the name pattern for each."""
+    """(state, reading-list insurer) pairs the bot reads, with the name pattern for each (None = no pattern: match by
+    name, see name_alike). Dec 16, 2026 (Betsy OK'd): before, a list insurer with no pattern in find_insurers.ALIASES
+    was left out, so companies on the newer area lists (Blue Cross Blue Shield of Michigan, Regence, Premera, Horizon,
+    SelectHealth, UPMC and others) showed as "files found" or "not found" while the bot was reading them."""
     import find_insurers as fi
-    return [(states, name, fi.ALIASES[name]) for states, name in fi.known_networks()], fi.NATIONAL
+    seen, out = set(), []
+    for states, name in fi.known_networks(every=True):
+        key = (frozenset(states), name)
+        if key not in seen:
+            seen.add(key)
+            out.append((states, name, fi.ALIASES.get(name)))
+    return out, fi.NATIONAL
+
+
+STATE_WORDS = set(re.sub(r"[^a-z ]", " ", """alabama alaska arizona arkansas california colorado connecticut delaware
+florida georgia hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan minnesota
+mississippi missouri montana nebraska nevada new hampshire jersey mexico york north carolina dakota ohio oklahoma oregon
+pennsylvania rhode island south tennessee texas utah vermont virginia washington west wisconsin wyoming district columbia""").split())
+# Words that do not tell two companies apart once the state already matches: legal form, the Blue brand, the state's name.
+# Anything else left over (city, midwest, a second brand) means two different companies.
+SAME_COMPANY_WORDS = {"mutual", "life", "group", "grp", "holding", "holdings", "service", "services", "association",
+                      "foundation", "system", "systems", "network", "hmo", "blue", "cross", "shield", "bcbs", "bluecross",
+                      "blueshield", "a", "and", "care", "healthcare"} | STATE_WORDS
+
+
+def name_alike(list_name, names):
+    """A pick-list insurer with no name pattern is this company when the names are nearly the same, or every word of
+    one is in the other and the words left over are only legal form, the Blue brand or a state name ("Wellmark Blue
+    Cross and Blue Shield" / "Wellmark, Inc."). "Kansas" / "Kansas City" and "Health Alliance Plan" / "Health Alliance
+    Midwest" stay apart. The state is checked by the caller."""
+    a = norm(list_name)
+    if not a:
+        return False
+    for n in names:
+        b = norm(n)
+        if not b:
+            continue
+        extra = set(a.split()) ^ set(b.split())
+        if fuzz.token_sort_ratio(a, b) >= 90 and not extra & DISTINCT:
+            return True
+        if fuzz.token_set_ratio(a, b) == 100 and not extra - SAME_COMPANY_WORDS:
+            return True
+    return False
+    for n in names:
+        b = norm(n)
+        if not b:
+            continue
+        if fuzz.token_sort_ratio(a, b) >= 90:
+            return True
+        if fuzz.token_set_ratio(a, b) == 100 and not (set(a.split()) ^ set(b.split())) & LIST_DISTINCT:
+            return True
+    return False
 
 
 def watch_status():
@@ -239,7 +288,7 @@ def main():
         names = " | ".join(n for n in (r["issuer_name"], r.get("dba_marketing_name"), r["parent_group"]) if n)
         status, how, link = "not searched", "", ""
         for states, name, pat in reading:
-            if r["state"] in states and re.search(pat, names, re.I):
+            if r["state"] in states and (re.search(pat, names, re.I) if pat else name_alike(name, names.split(" | "))):
                 status, how = "reading", f"pick list: {name}"
                 break
         if status != "reading":
