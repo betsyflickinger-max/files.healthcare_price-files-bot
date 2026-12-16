@@ -31,6 +31,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import zlib
 from datetime import date, datetime, timezone
 
@@ -135,36 +136,59 @@ def sapphire_tocs(root):
 
 def hub_structures(root, stats, limit=0):
     """Stands in for catalog.blob_structures (same arguments and stats) for one Sapphire hub: newest month's indexes,
-    read 32 at a time, their reporting_structure items in order."""
+    read 8 at a time, their reporting_structure items in order.
+
+    Dec 16, 2026: Allied Benefit's hub gave 239,807 plans in one run and 8,881 in the next, and nothing said so. Each
+    index is now tried 4 times. stats["failed"] counts indexes that still did not download (the caller refuses to save
+    that list); stats["missing"] counts indexes the hub lists but answers 404 for (gone at the source, list still saved)."""
     from concurrent.futures import ThreadPoolExecutor
+
     urls = sapphire_tocs(root)
     dated = [(m.group(0), u) for u in urls for m in [re.search(r"\d{4}-\d{2}", u.rsplit("/", 1)[-1])] if m]
     month = max((d for d, _ in dated), default="")
     urls = [u for d, u in dated if d == month] or urls
     if limit:
         urls = urls[:limit]
-    stats.update(files=len(urls), failed=0, bytes=0, month=month)
+    stats.update(files=len(urls), failed=0, missing=0, bytes=0, month=month)
+    HUB_STATS.clear()
+    HUB_STATS.update(stats)
     print(f"  {len(urls):,} employer indexes dated {month or '?'} on the hub", flush=True)
 
     def get(u):
-        try:
-            r = catalog.requests.get(u, headers={"User-Agent": catalog.UA}, timeout=120)
-            return r.content if r.status_code == 200 else None
-        except Exception:
-            return None
-    with ThreadPoolExecutor(32) as pool:
+        for t in range(4):
+            try:
+                r = catalog.requests.get(u, headers={"User-Agent": catalog.UA}, timeout=120)
+                if r.status_code == 200:
+                    return r.content
+                if r.status_code == 404:
+                    return 404
+            except Exception:
+                pass
+            time.sleep(3 * (t + 1))
+        return None
+
+    with ThreadPoolExecutor(8) as pool:
         for body in pool.map(get, urls):
+            if body == 404:
+                stats["missing"] += 1
+                HUB_STATS.update(stats)
+                continue
             try:
                 j = json.loads(body) if body else None
             except ValueError:
                 j = None
             if not isinstance(j, dict):
                 stats["failed"] += 1
+                HUB_STATS.update(stats)
                 continue
             stats["bytes"] += len(body)
             if "head" not in stats:
                 stats["head"] = {k: j.get(k, "") for k in ("reporting_entity_name", "last_updated_on", "version")}
             yield from j.get("reporting_structure") or []
+    HUB_STATS.update(stats)
+
+
+HUB_STATS = {}  # the last hub's counts (files, failed, missing), for the report
 
 
 DATED = re.compile(r"\d{4}-\d{2}(-\d{2})?")
@@ -240,6 +264,15 @@ def one(st, t, a):
                 head, nets, counts = catalog.read_index(t["url"], int(a.max_mb * 1e6) if a.max_mb else 0, emp)
             finally:
                 catalog.FILELIST, catalog.blob_structures = keep
+            r["index_files"], r["index_files_failed"] = HUB_STATS.get("files", 0), HUB_STATS.get("failed", 0)
+            r["index_files_missing"] = HUB_STATS.get("missing", 0)
+            r["note"] = (f"{r['index_files'] - r['index_files_failed'] - r['index_files_missing']:,} of {r['index_files']:,} "
+                         f"employer indexes read" + (f", {r['index_files_missing']:,} gone at the source (404)" if r["index_files_missing"] else ""))
+            if r["index_files_failed"]:
+                r["plan_rows"], r["networks"] = counts["plans"], len(nets)
+                r["error"] = (f"{r['index_files_failed']:,} of {r['index_files']:,} employer indexes did not download after "
+                              f"4 tries; the list is partial and was NOT saved")
+                return r
         else:
             url = t["url"]
             kind, gz, code = looks_like(url)
@@ -365,12 +398,12 @@ def build(a):
         "",
         f"{len(ok)} of {len(rows)} indexes read; {sum(r['ein_rows'] for r in ok):,} plan rows listed by EIN.",
         "",
-        "| Insurer | State | Read | Month | Plans | By EIN | Networks | Why not |",
+        "| Insurer | State | Read | Month | Plans | By EIN | Networks | Why not, or note |",
         "|---|---|---|---|---|---|---|---|",
     ]
     L += [
         f"| {r['name']} | {r['state']} | {'yes' if r['ok'] else 'no'} | {r['month']} | {r['plan_rows']:,} | {r['ein_rows']:,} | "
-        f"{r['networks']:,} | {r['error'].replace('|', '/')} |"
+        f"{r['networks']:,} | {(r["error"] or r.get("note", "")).replace("|", "/")} |"
         for r in rows
     ]
     print("\n".join(L))
