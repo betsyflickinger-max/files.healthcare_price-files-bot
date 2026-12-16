@@ -10,6 +10,7 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "insurers"))
@@ -24,7 +25,6 @@ HOSTS = (
     "highmarkbcbswv.",
     "independencebc.",
     "bcbsvt.",
-    "bcbsks.",
     "hmhs.com/files/363/pa/",
     "hmhs.com/files/378/pa/",
     "hmhs.com/files/070/del/",
@@ -60,7 +60,7 @@ def fixed():
 
 def test_the_rows_found_on_dec_16_read_the_table_of_contents():
     got = fixed()
-    assert len(got) == 281
+    assert len(got) == 277
     for f, r in got:
         assert r["finder"] == "toc_match", (f, r["slot"])
         loc, pat = r["finder_arg"].split("|", 1)
@@ -165,3 +165,52 @@ def test_a_supplement_file_is_not_taken_for_the_main_file():
             "in-network-rates_1_of_1", "in-network-rates_CB_1_of_1"
         ),
     )
+
+
+# Dec 16, 2026: BCBS Kansas's own index refuses the bot (403). Oklahoma's index lists Kansas's BlueCard files too
+# (Betsy remembered this), so the two Kansas files found there are read from Oklahoma's index. The other two
+# (150_20L0, 150_20K0) are not in it and still depend on Kansas's index.
+def kansas():
+    return [
+        r
+        for _, r in rows()
+        if urlparse(r["current_url"]).hostname == "bcbsks.mrf.bcbs.com"
+    ]
+
+
+def test_kansas_files_listed_by_oklahoma_are_found_there(monkeypatch):
+    via = {
+        c: r
+        for r in kansas()
+        for c in ("150_20B0", "150_20D0", "150_20L0", "150_20K0")
+        if f"_{c}_" in r["current_url"]
+    }
+    assert len(via) == 4
+    for code in ("150_20B0", "150_20D0"):
+        loc = via[code]["finder_arg"].split("|", 1)[0]
+        assert "Oklahoma_index.json" in loc and via[code]["finder"] == "toc_match"
+        new = f"https://bcbsok.mrf.bcbs.com/2026-12_{code}_in-network-rates.json.gz"
+        toc = json.dumps(
+            {
+                "reporting_structure": [
+                    {
+                        "in_network_files": [
+                            {"location": new + "?Expires=9&Signature=new"},
+                            {
+                                "location": new.replace(code, "150_20Z9")
+                                + "?Expires=9&Signature=x"
+                            },
+                        ]
+                    }
+                ]
+            }
+        )
+        monkeypatch.setattr(find_links, "_toc_url", lambda l, today: l)
+        monkeypatch.setattr(find_links, "_get", lambda url, toc=toc, **kw: toc)
+        out = find_links.find(via[code], date(2026, 12, 16), date(2026, 10, 1))
+        assert out["found"] and out["url"] == new + "?Expires=9&Signature=new"
+    for code in ("150_20L0", "150_20K0"):
+        assert (
+            urlparse(via[code]["finder_arg"].split("|", 1)[0]).hostname
+            == "mrf.secure.bcbsks.com"
+        )
