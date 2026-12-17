@@ -672,7 +672,13 @@ def fill(s3, b, now):
     if reserve:
         print(f"queue: card spending is within ${droplets.dfw_reserve():,.0f} of the monthly cap: renting for new DFW "
               f"files only (build_approvals.json _dfw_reserve)")
-    want = fleet.plan(qjobs, qclaims, held, ours, free, fleet.idle_dedicated(s3, b, qclaims), reserve=reserve)
+    paused = fleet.paused_hosts(s3, b)   # Dec 17, 2026: no machine is rented for a paused site's files
+    for h, until in sorted(paused.items()):
+        n = sum(1 for jid, j in qjobs.items() if jid not in qclaims and fleet.host(j) == h)
+        print(f"queue: {h} is paused until {time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(until))}: "
+              f"{n} of the waiting files are its files, no machine rented for them")
+    want = fleet.plan(qjobs, qclaims, held, ours, free, fleet.idle_dedicated(s3, b, qclaims), reserve=reserve,
+                      paused=paused)
     if want:
         clash = pin_clashes()
         if clash:   # Oct 29, 2026: every machine would fail to install and delete itself (cost money, read nothing)
