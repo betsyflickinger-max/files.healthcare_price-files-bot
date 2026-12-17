@@ -298,8 +298,22 @@ def host(j):
 HOST_PAUSE, PAUSE_HOURS = "bot/fleet/host_pause/", 2   # Nov 2, 2026 (Betsy): 6 -> 2 h, with the 10-min speed check
 
 
-def pause_host(s3, b, h, why=""):
-    until = time.time() + PAUSE_HOURS * 3600
+# Dec 17, 2026 (Betsy: "figure out the Geisinger issue so we don't have to deal with it again"): sites whose firewall
+# refuses cloud machines outright. Geisinger's mrf.thehealthplan.com answers a home network and sends "403 Request
+# blocked" (its CloudFront firewall) to DigitalOcean, GitHub and other data-center networks, whatever the request looks
+# like. Trying again 2 hours later changes nothing: for six weeks two machines spent 7.5 minutes each on a refusal every
+# 2 hours and ~3,250 files never left the line. After a refusal such a site is left alone for this many hours, so it is
+# tried about once a day. The day it answers, its files are read like any others (nothing to switch back on).
+HOST_HOLD = {"mrf.thehealthplan.com": 24}
+
+
+def refusal_hours(h):
+    """Hours a site is left alone after it refuses a download (HTTP 401/403/429 on every try)."""
+    return HOST_HOLD.get(h, PAUSE_HOURS)
+
+
+def pause_host(s3, b, h, why="", hours=None):
+    until = time.time() + (hours or PAUSE_HOURS) * 3600
     s3.put_object(Bucket=b, Key=HOST_PAUSE + h, Body=json.dumps({"until": until, "until_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(until)), "why": why[:300]}).encode())
 
 
@@ -447,7 +461,7 @@ def reserve_jobs(js):
     return [j for j in js if j.get("scope") in RESERVE_SCOPES and not j.get("backfill")]
 
 
-def plan(all_jobs, all_claims, held, machines, free, dedicated=(), reserve=False):
+def plan(all_jobs, all_claims, held, machines, free, dedicated=(), reserve=False, paused=()):
     """Which machines to rent. `machines` = this queue's machines that exist now: [(id, name, created_at, size)].
     Machines still starting up (no claim yet, younger than BOOT_MINS) count as already covering a job, so the same
     job never gets two new machines. Returns a list of (size, job) - one machine per unclaimed job, biggest first,
@@ -457,6 +471,9 @@ def plan(all_jobs, all_claims, held, machines, free, dedicated=(), reserve=False
                               and not j.get("nogha")
                               and age_mins(j.get("enqueued_at", "")) < GHA_GRACE_MIN)])
     waiting = under_cap(waiting, host_counts(all_jobs, all_claims))   # no rented machine for a file over its host's cap
+    # Dec 17, 2026: nor for a file whose site is paused (paused_hosts). No machine takes such a file (worker.py), so the
+    # ones rented for it started, found nothing they could read and deleted themselves (seen Dec 10, 11 and 17).
+    waiting = [j for j in waiting if host(j) not in paused]
     if reserve:   # Dec 9, 2026: inside the DFW reserve, rent for new DFW files only
         waiting = reserve_jobs(waiting)
     busy = {str(c.get("droplet_id")) for c in all_claims.values()}
