@@ -91,6 +91,16 @@ OVERFLOW_FIX = "2026-10-24T05:30:00Z"   # files that failed on "integer overflow
 OUTAGE_FROM, OUTAGE_TO = "2026-10-24T06:00:00Z", "2026-10-29T18:00:00Z"
 OUTAGE_TO_DL = "2026-10-29T21:15:00Z"   # download waits between retries from here on (06f_full_extract.py)
 HOST_CAP_FIX = "2026-10-30T00:00:00Z"   # files launched before fleet.HOST_CAPS existed
+# Dec 17, 2026: the roster reader now tolerates a stray non-UTF-8 byte (PR #1381, merged at this time). A file that
+# failed in the roster before then on ijson's "IncompleteJSONError" gets its tries back once (Kaiser Southern California:
+# 3 fails on "invalid bytes in UTF8 string"). The saved detail is cut to 300 characters, so the rule goes by the parts
+# that survive the cut; a file whose roster is truly cut off fails again within a minute and is given up on as before.
+STRAY_BYTE_FIX = "2026-12-17T06:08:49Z"
+
+
+def stray_byte_fail(m):
+    d = m.get("detail") or ""
+    return (m.get("launched_at") or "") < STRAY_BYTE_FIX and "roster_items" in d and "IncompleteJSO" in d
 OUTAGE_SIGNS = ("NotEntitled", "enable R2", "no machine on it", "gave no result", "machine reading this file stopped")
 
 
@@ -466,6 +476,9 @@ def check_all(man, today, only, force=False):
                 and any(s in (m.get("detail") or "") for s in ("dl_FINS", "download failed after 5 tries", "403"))):
             # Oct 29, 2026: Geisinger's host turned us away because up to 20 machines asked at once (fleet.HOST_CAPS
             # now allows 2). Those blocked downloads weren't the file's fault, so the tries don't count.
+            m["fails"] = "0"
+        if m.get("status") == "failed" and stray_byte_fail(m):
+            # Dec 17, 2026: failed on a stray non-UTF-8 byte before the reader tolerated one; not a real 3 strikes.
             m["fails"] = "0"
         if m.get("status") == "failed" and "download too slow" in (m.get("detail") or ""):
             # Nov 2, 2026: the host trickled (fleet pauses it for a few hours); not the file's fault, so no try is used up
