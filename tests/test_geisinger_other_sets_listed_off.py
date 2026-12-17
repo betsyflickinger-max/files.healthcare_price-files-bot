@@ -7,9 +7,10 @@ answers, 10,805 more files join a line that cannot move."""
 import csv
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROWS = list(csv.DictReader(open(Path(__file__).resolve().parent.parent / "insurers" / "networks_c2.csv", newline="")))
-GEISINGER = [r for r in ROWS if "mrf.thehealthplan.com" in r["current_url"]]
+GEISINGER = [r for r in ROWS if urlsplit(r["current_url"]).hostname == "mrf.thehealthplan.com"]
 SET = lambda r: re.search(r"/MRF/([A-Z]+\d)_", r["current_url"]).group(1)
 
 
