@@ -79,6 +79,23 @@ def _web_page(r, url):
     return "text/html" in ct and not url.split("?")[0].lower().endswith((".html", ".htm"))
 
 
+def _page_says(r, limit=120):
+    """Dec 16, 2026: the start of a web page sent instead of a file (its title, or else its first words), so the record
+    can tell a rate limit from a bot check from "file not posted yet". Regence sent 11 such pages and South Carolina 3,
+    and nothing kept what they said. Reads at most 4 KB; never raises."""
+    import re
+    try:
+        raw = next(r.iter_content(4096), b"") or b""
+        text = raw.decode("utf-8", "replace")
+        m = re.search(r"<title[^>]*>(.*?)</title>", text, re.IGNORECASE | re.DOTALL)
+        said = m.group(1) if m and m.group(1).strip() else re.sub(r"<(script|style)\b.*?(</\1>|$)", " ", text, flags=re.IGNORECASE | re.DOTALL)
+        said = re.sub(r"<[^>]*>", " ", said)
+        said = re.sub(r"\s+", " ", said).strip().replace('"', "'")
+        return said[:limit]
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 class SlowDownload(RuntimeError):
     """Nov 2, 2026: the host sends too little to be worth a rented machine's time (see _Speed)."""
 
@@ -123,7 +140,11 @@ def download(url, out, log=print):
                 with requests.get(url, stream=True, timeout=300, verify=verify,
                                   headers={"User-Agent": ua, "Accept": "*/*"}) as r:
                     if r.status_code in _BLOCKED or _web_page(r, url):
-                        errs.append(f"{who}: HTTP {r.status_code}{' (web page)' if _web_page(r, url) else ''}")
+                        said = _page_says(r) if _web_page(r, url) else ""
+                        if said:
+                            log(f"  web page instead of the file ({who}, HTTP {r.status_code}) starts: \"{said}\"")
+                        errs.append(f"{who}: HTTP {r.status_code}{' (web page)' if _web_page(r, url) else ''}"
+                                    + (f' says "{said[:60]}"' if said and who == "research" else ""))
                         break
                     r.raise_for_status()
                     sp = _Speed(url)
