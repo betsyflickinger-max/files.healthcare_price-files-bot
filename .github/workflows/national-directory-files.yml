@@ -1,0 +1,45 @@
+name: Save national provider files
+
+# Streams the national provider and insurer source files straight into storage: the CMS National Provider Directory,
+# the NPPES monthly NPI file, the healthcare.gov Network and Plan Attributes files, the newest Medicare contract
+# files, KFF's Medicaid plan table and CMS's state Medicaid endpoint list. Run by hand. A file already there at the same size is skipped, so a rerun only fetches
+# what is missing. "List only" prints names and sizes and changes nothing. See directory/save_national_files.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "Which files"
+        type: choice
+        default: "all"
+        options: ["all", "npd", "nppes", "exchange", "medicare", "medicaid"]
+      list_only:
+        description: "List only (save nothing)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3==1.35.36 requests==2.32.3
+      - run: python directory/save_national_files.py ${{ inputs.which }} ${{ inputs.list_only && '--list' || '' }}
