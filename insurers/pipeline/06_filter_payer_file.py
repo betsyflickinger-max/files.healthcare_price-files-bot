@@ -167,7 +167,10 @@ def _as_latin1(e):
     return e.object[e.start:e.end].decode("latin-1"), e.end
 
 
-codecs.register_error("stray_as_latin1", _as_latin1)
+# The name carries this module copy's id: a test or tool that loads this file twice must not send one copy's count to
+# the other (the last handler registered under a shared name would win).
+_STRAY_HANDLER = f"stray_as_latin1_{id(_STRAY)}"
+codecs.register_error(_STRAY_HANDLER, _as_latin1)
 
 
 class TolerantText(io.RawIOBase):
@@ -177,7 +180,7 @@ class TolerantText(io.RawIOBase):
     three times. Valid UTF-8 passes through byte for byte; only invalid bytes change, and each one is counted."""
 
     def __init__(self, fb):
-        self.fb, self.dec, self.buf, self.stray, self.done = fb, codecs.getincrementaldecoder("utf-8")("stray_as_latin1"), b"", 0, False
+        self.fb, self.dec, self.buf, self.stray, self.done = fb, codecs.getincrementaldecoder("utf-8")(_STRAY_HANDLER), b"", 0, False
 
     def readable(self):
         return True
