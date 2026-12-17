@@ -63,8 +63,10 @@ Run
 Then:  python pipeline/06b_build_network_overlap.py
 """
 import argparse
+import codecs
 import csv
 import hashlib
+import io
 import json
 import os
 import re
@@ -156,11 +158,59 @@ def _overflow(e):
     return "integer overflow" in str(e)
 
 
+_STRAY = [0]   # bytes that were not valid UTF-8, counted by the error handler below
+
+
+def _as_latin1(e):
+    """Dec 16, 2026: a byte that is not valid UTF-8 is read as the Latin-1 letter it stands for (0xD3 -> O-acute)."""
+    _STRAY[0] += e.end - e.start
+    return e.object[e.start:e.end].decode("latin-1"), e.end
+
+
+codecs.register_error("stray_as_latin1", _as_latin1)
+
+
+class TolerantText(io.RawIOBase):
+    """A file's bytes with any stray non-UTF-8 byte turned into valid text, and a count of how many there were.
+    Dec 16, 2026: Kaiser Southern California's file has one provider business name with a single Latin-1 letter
+    ("BAY\xd3N", the O-acute of BAYON) in an otherwise UTF-8 file. The reader refused the whole file over that byte,
+    three times. Valid UTF-8 passes through byte for byte; only invalid bytes change, and each one is counted."""
+
+    def __init__(self, fb):
+        self.fb, self.dec, self.buf, self.stray, self.done = fb, codecs.getincrementaldecoder("utf-8")("stray_as_latin1"), b"", 0, False
+
+    def readable(self):
+        return True
+
+    def readinto(self, b):
+        while not self.buf and not self.done:
+            chunk = self.fb.read(1 << 20)
+            before = _STRAY[0]
+            text = self.dec.decode(chunk or b"", final=not chunk)
+            self.stray += _STRAY[0] - before
+            self.done = not chunk
+            self.buf = text.encode("utf-8")
+        n = min(len(b), len(self.buf))
+        b[:n], self.buf = self.buf[:n], self.buf[n:]
+        return n
+
+
 def roster_items(fb, parse=None):
     """Yield provider_references entries, and STOP reading once the prices section begins.
     On big insurer files the roster is a small slice at the top, so this avoids a second
     full read of a file that can be hundreds of GB uncompressed. If a file puts the roster
-    after the prices (allowed but rare), it still works; it just reads to the end."""
+    after the prices (allowed but rare), it still works; it just reads to the end.
+    Dec 16, 2026: the roster is read through TolerantText, so one stray non-UTF-8 byte in a name no longer fails the
+    whole file; how many bytes were stray is printed, so it is on the record for that file."""
+    fb = TolerantText(fb)
+    try:
+        yield from _roster_items(fb, parse)
+    finally:
+        if fb.stray:
+            print(f"  roster: {fb.stray:,} byte(s) were not valid UTF-8 text; each was read as the Latin-1 letter it stands for", flush=True)
+
+
+def _roster_items(fb, parse=None):
     builder, depth, seen = None, 0, False
     for prefix, event, value in (parse or ijson.parse)(fb, use_float=True):
         if prefix == "in_network" and event == "start_array" and seen:
