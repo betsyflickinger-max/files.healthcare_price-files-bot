@@ -302,3 +302,20 @@ def test_kansas_by_hand_copy_holds_its_two_own_files_with_a_live_signature():
         hits = [u for u in re.findall(r'"location"\s*:\s*"([^"]+)"', body) if re.search(pat, u.split("?")[0])]
         assert len(hits) == 1 and f"_{code}_" in hits[0] and "Signature=" in hits[0]
         assert int(re.search(r"Expires=(\d+)", hits[0]).group(1)) > 1797400000  # signed past Dec 16, 2026
+
+
+# Dec 16, 2026: Blue Cross Massachusetts' two files on its own host had October's name and no template, so the bot
+# kept asking for 2026-10-01 and got "link broken (404)". Same gap as Rhode Island and Regence above.
+def test_massachusetts_own_files_follow_the_month():
+    got = [
+        r
+        for _, r in rows()
+        if urlparse(r["current_url"]).hostname
+        == "transparency-in-coverage.bluecrossma.com"
+    ]
+    assert len(got) == 2
+    for r in got:
+        assert (
+            find_links.fill(r["url_template"], date(2026, 10, 1)) == r["current_url"]
+        ), r["slot"]
+        assert "/2026-12-01_" in find_links.fill(r["url_template"], date(2026, 12, 1))
