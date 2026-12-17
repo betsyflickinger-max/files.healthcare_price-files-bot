@@ -339,5 +339,82 @@
   "plan_ids": 165,
   "status": "Works",
   "note": "Holds all 165 GHP (22444) HIOS plan ids. Near-copy of FINS1 by file size (1,085 of 1,613 shared files identical in size, 1,592 within 2%), but it is the set the GHP marketplace plans point to. Indexes inside toc.zip: 2026-09-08_FINS4_PN_3410_GHP_HMO_index.json, 2026-09-08_FINS4_PS2_3410_GHP_HMO_index.json, 2026-09-13_FINS4_PS1_3410_GHP_HMO_index.json"
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - fully insured set FINS3 (fee schedule 5953)",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/FINS3_PN_5953_G-FALLASC00008-innetwork-1.json",
+  "parts": 993,
+  "gb": null,
+  "plan_ids": 37,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - fully insured set FINS5 (fee schedule 215)",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/FINS5_PN_215_G-FALLASC00008-innetwork-1.json",
+  "parts": 1450,
+  "gb": null,
+  "plan_ids": 19,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - self-funded set GFA1 (fee schedule 6733), Geisinger as administrator",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/GFA1_PN_6733_G-FALLASC00008-innetwork-1.json",
+  "parts": 1626,
+  "gb": null,
+  "plan_ids": 901,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - self-funded set GFA2 (fee schedule 5438), Geisinger as administrator",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/GFA2_PN_5438_G-FALLASC00008-innetwork-1.json",
+  "parts": 994,
+  "gb": null,
+  "plan_ids": 67,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - self-funded set ASO1 (fee schedule 5405)",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/ASO1_PN_5405_G-FALLASC00008-innetwork-1.json",
+  "parts": 1649,
+  "gb": null,
+  "plan_ids": 30,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - self-funded set ASO2 (several fee schedules)",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/ASO2_PN_G-FALLASC00008-innetwork-1.json",
+  "parts": 2444,
+  "gb": null,
+  "plan_ids": 3,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
+ },
+ {
+  "insurer": "Geisinger Health Plan",
+  "network_label": "Geisinger - self-funded set ASO3 (fee schedule 3228)",
+  "index_url": "https://mrf.thehealthplan.com/content/MRF/toc.zip",
+  "sample_file_url": "https://mrf.thehealthplan.com/content/MRF/ASO3_PN_3228_G-FALLASC00008-innetwork-1.json",
+  "parts": 1649,
+  "gb": null,
+  "plan_ids": 1,
+  "status": "Listed, switched off",
+  "note": "Added Dec 17, 2026 from the November toc.zip Betsy downloaded from a home network (45 indexes, 14,092 files in nine sets). Geisinger's firewall answers cloud networks with HTTP 403 'Request blocked', so these rows are in insurers/networks_c2.csv with enabled = no: not checked, not queued. Sizes not measured (gb blank). Switch on (enabled = yes) when Geisinger's server answers cloud machines."
  }
 ]
