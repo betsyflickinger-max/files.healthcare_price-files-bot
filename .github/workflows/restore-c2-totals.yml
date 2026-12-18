@@ -1,0 +1,41 @@
+name: Recover missing December C2 regional totals
+on:
+  push:
+    branches: [codex/area-inventory-2026-12-17]
+    paths: ['.github/workflows/restore-c2-totals.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: restore-c2-december-2026
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/codex/area-inventory-2026-12-17'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5c04ade4e15fd1146faa9da1c7f7b931d5e4468a
+          persist-credentials: false
+          sparse-checkout: |
+            insurers/area_inventory.py
+            insurers/report_cards.py
+            insurers/repair_dec_c2.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install boto3==1.35.36 pyarrow==19.0.1 thrift==0.22.0
+      - name: Create absent inventory objects only, verify readback
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: "12"
+        run: python insurers/repair_dec_c2.py --apply
