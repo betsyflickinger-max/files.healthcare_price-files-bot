@@ -79,7 +79,7 @@ def test_cards_denominators(tmp_path, monkeypatch):
     assert f["price_rows"] is None and f["pct_zero_dollar_prices"] is None
 
 
-def test_repair_guardrails():
+def test_repair_guardrails(monkeypatch):
     pytest.importorskip("thrift")
     import repair_dec_c2 as repair
     tab = repair.TABLES[0]
@@ -124,6 +124,22 @@ def test_repair_guardrails():
     s.data[repair.MANIFEST] = original
     assert repair.rebuild(s, "bucket", tab, True)["status"] == "created and verified"
     assert repair.rebuild(s, "bucket", tab, True)["status"] == "already present"
+
+    class Backblaze(Store):
+        meta = type("Meta", (), {"endpoint_url": "https://s3.example.backblazeb2.com"})
+
+        def put_object(self, Key, Body, **kwargs):
+            assert Key not in self.data and "IfNoneMatch" not in kwargs
+            self.data[Key] = Body
+
+    b = Backblaze()
+    monkeypatch.setattr(repair.time, "sleep", lambda _: None)
+    assert repair.rebuild(b, "bucket", tab, True)["status"] == "created and verified"
+    b = Backblaze()
+    dest = f"bot/insurers/census/2026-12/data_c2/{tab}.json"
+    monkeypatch.setattr(repair.time, "sleep", lambda _: b.data.update({dest: b"existing"}))
+    assert repair.rebuild(b, "bucket", tab, True)["status"] == "already present"
+    assert b.data[dest] == b"existing"
 
 
 def test_split_measures_each_area(tmp_path, monkeypatch):
