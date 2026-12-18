@@ -1,0 +1,44 @@
+name: Build provider directory tables
+
+# Reads the National Provider Directory and NPPES files that "Save national provider files" stored in raw/directories/,
+# and writes one parquet table per kind of record to data/directories/. Run by hand. "Trial" stops each table at
+# 1,000 records. See directory/build_directory_tables.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "Which files"
+        type: choice
+        default: "npd nppes"
+        options: ["npd nppes", "npd", "nppes"]
+      trial:
+        description: "Trial (1,000 records per table)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+      STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+      R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3==1.35.36 pyarrow==18.1.0 zstandard==0.23.0
+      - run: python directory/build_directory_tables.py ${{ inputs.which }} ${{ inputs.trial && '--limit 1000' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
