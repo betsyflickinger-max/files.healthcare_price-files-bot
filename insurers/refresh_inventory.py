@@ -11,7 +11,7 @@ from area_inventory import view
 def main():
     if report.MONTH != cards.MONTH:
         raise ValueError("report month mismatch")
-    data = report.load()
+    data = report.load(keyed=True)
     if not data:
         raise ValueError("empty census")
     report.main(data)
