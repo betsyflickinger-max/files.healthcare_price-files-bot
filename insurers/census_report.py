@@ -15,7 +15,8 @@ from pathlib import Path
 
 import boto3
 
-import area_inventory
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import area_inventory  # noqa: E402
 
 E = {k: "".join(os.environ.get(k, "").split()) for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")}
 B = E["R2_BUCKET"] or "upfrontdfwdata"
