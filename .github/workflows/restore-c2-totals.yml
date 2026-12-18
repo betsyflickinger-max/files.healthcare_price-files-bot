@@ -1,9 +1,11 @@
 name: Recover missing December C2 regional totals
 on:
-  push:
-    branches: [codex/area-inventory-2026-12-17]
-    paths: ['.github/workflows/restore-c2-totals.yml']
   workflow_dispatch:
+    inputs:
+      apply:
+        description: "Create the two missing inventories only after verifying the inputs"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -11,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/codex/area-inventory-2026-12-17'
+    if: github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/main' && inputs.apply
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
