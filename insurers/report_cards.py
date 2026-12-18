@@ -22,7 +22,6 @@ from pathlib import Path
 
 import boto3
 
-import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import area_inventory  # noqa: E402
 
