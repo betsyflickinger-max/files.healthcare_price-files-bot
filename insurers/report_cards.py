@@ -55,7 +55,7 @@ HERE = Path(__file__).resolve().parent
 NETS = {"s7": "networks_s7.csv", "nc": "networks_nc.csv", "ct": "networks_ct.csv", "il": "networks_il.csv", "n5": "networks_n5.csv", "ar": "networks_ar.csv", "b1": "networks_b1.csv", "la": "networks_la.csv", "b4": "networks_b4.csv", "az": "networks_az.csv", "c1": "networks_c1.csv", "c2": "networks_c2.csv", "c3": "networks_c3.csv"}  # dfw and tx use networks.csv
 
 
-def main():
+def main(snapshot=None, publish=True):
     s3 = s3c()
     cards = defaultdict(lambda: defaultdict(lambda: dict(networks=0, reachable=0, problems=[], dated=0, current=0, rows=0, dollar=0, zero=0,
                                                          roster=0, no_price=0, ends=0, past=0, files_counted=0, partial=0, withheld=0, detail_rows=0)))
@@ -63,12 +63,17 @@ def main():
         try:
             man = list(csv.DictReader(io.StringIO(s3.get_object(Bucket=B, Key=pfx + "manifest.csv")["Body"].read().decode())))
         except Exception as e:
+            if snapshot is not None:
+                raise
             print(f"{scope}: no manifest ({e})"); continue
         off = {n["slot"] for n in csv.DictReader(open(HERE / NETS.get(scope, "networks.csv"))) if n.get("enabled", "yes") != "yes"}
-        census = {}
-        for page in s3.get_paginator("list_objects_v2").paginate(Bucket=B, Prefix=f"bot/insurers/census/{MONTH}/{cdir}/"):
-            for o in page.get("Contents", []):
-                census[o["Key"].rsplit("/", 1)[1][:-5]] = o["Key"]
+        prefix = f"bot/insurers/census/{MONTH}/{cdir}/"
+        if snapshot is None:
+            keys = [o["Key"] for page in s3.get_paginator("list_objects_v2").paginate(
+                Bucket=B, Prefix=prefix) for o in page.get("Contents", [])]
+        else:
+            keys = [k for k in snapshot if k.startswith(prefix)]
+        census = {k.rsplit("/", 1)[1][:-5]: k for k in keys}
         for m in man:
             c = cards[m.get("insurer") or "?"][scope]
             c["networks"] += 1
@@ -87,7 +92,7 @@ def main():
             k = census.get(m.get("table", ""))
             if not k:
                 continue
-            j = json.loads(s3.get_object(Bucket=B, Key=k)["Body"].read())
+            j = snapshot[k] if snapshot is not None else json.loads(s3.get_object(Bucket=B, Key=k)["Body"].read())
             kind = area_inventory.view(j, cdir)
             if kind == "regional_totals":
                 c["partial"] += 1
@@ -149,6 +154,8 @@ def main():
             L += ["", "Problems found:", ""] + [f"- {i}: {p}" for i, p in probs]
         L.append("")
     (OUT / f"{MONTH}.md").write_text("\n".join(L) + "\n")
+    if not publish:
+        return out
     s3.put_object(Bucket=B, Key="site/watch/insurer_report_cards.json",
                   Body=json.dumps({"month": MONTH, "built": TODAY.isoformat(), "cards": out}, indent=1).encode())
     print(f"{len(out)} insurer x area cards -> reports/insurer_report_cards/{MONTH}.md")
