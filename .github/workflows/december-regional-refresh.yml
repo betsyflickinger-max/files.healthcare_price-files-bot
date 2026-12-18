@@ -1,0 +1,64 @@
+name: December regional refresh
+on:
+  push:
+    branches: [codex/regional-refresh-2026-12-18]
+    paths: ['.github/workflows/december-regional-refresh.yml']
+
+concurrency:
+  group: december-regional-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retries when Backblaze answers "SlowDown". bot/store.py has done this since Nov 13; scripts that open their own connection used the default (a few quick tries, then give up).
+  AWS_RETRY_MODE: adaptive
+  AWS_MAX_ATTEMPTS: "12"
+
+jobs:
+  report:
+    if: github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/codex/regional-refresh-2026-12-18'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            insurers
+            tests
+            bot
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: publish
+          sparse-checkout: |
+            reports/census
+            reports/insurer_report_cards
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install boto3==1.35.36 pyarrow==19.0.1 requests==2.32.5 duckdb==1.4.3 pytest==8.4.2 thrift==0.22.0
+      - run: python -m pytest -q tests/test_area_inventory.py tests/test_worker_memory.py
+      - run: python insurers/refresh_inventory.py
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          R2_ACCESS_KEY_ID: ${{ vars.STORAGE_ENDPOINT && secrets.B2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
+      - name: Save only December reports on main
+        working-directory: publish
+        run: |
+          git config user.name "price-files-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for path in reports/census/2026-12.csv reports/census/2026-12.md reports/insurer_report_cards/2026-12.md; do
+            test -s "../$path"
+            cp "../$path" "$path"
+            git add -- "$path"
+          done
+          git diff --cached --quiet && exit 0
+          git commit -qm "Refresh December regional census and insurer cards after #1399"
+          git pull -q --rebase origin main
+          git push origin HEAD:main
