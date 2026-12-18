@@ -15,6 +15,9 @@ from pathlib import Path
 
 import boto3
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import area_inventory  # noqa: E402
+
 E = {k: "".join(os.environ.get(k, "").split()) for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")}
 B = E["R2_BUCKET"] or "upfrontdfwdata"
 MONTH = sys.argv[1] if len(sys.argv) > 1 else date.today().strftime("%Y-%m")
@@ -78,21 +81,34 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     top = lambda f, c: ", ".join(f"{t['value'] or '(blank)'} {pct(t['rows'], f['rows'])}" for t in f.get("values", {}).get(c, {}).get("top", [])[:4])
     cols = ["scope", "insurer", "network", "source_file", "checked_on", "rows", "billing_codes", "npis"] + \
-           [f"{c}_filled" for c in FIELDS] + ["percent_of_charges_rows", "arrangements", "rate_types", "classes", "settings"]
+           [f"{c}_filled" for c in FIELDS] + ["percent_of_charges_rows", "arrangements", "rate_types", "classes", "settings", "inventory_scope", "combined_rows"]
     files.sort(key=lambda f: (f["scope"], f.get("header", {}).get("reporting_entity_name", ""), f.get("network", "")))
     with open(OUT / f"{MONTH}.csv", "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(cols)
         for f in files:
-            rv, n = f.get("rows_with_value", {}), f.get("rows", 0)
+            kind = area_inventory.view(f, f["scope"])
+            combined = f.get("shared_read") or {}
+            only = kind != "regional"
+            n = f.get("rows", "") if kind in ("regional", "regional_totals") else ""
+            if only:
+                w.writerow([f["scope"], f.get("header", {}).get("reporting_entity_name", "") or f.get("insurer", ""),
+                            f.get("network", ""), f.get("source_file", ""), f.get("checked_on", ""), n]
+                           + [""] * (len(cols) - 8)
+                           + [kind, f.get("rows", "") if kind == "shared_only" else combined.get("combined", {}).get("rows", "")])
+                continue
+            rv = f.get("rows_with_value", {})
             w.writerow([f["scope"], f.get("header", {}).get("reporting_entity_name", ""), f.get("network", ""), f.get("source_file", ""),
                         f.get("checked_on", ""), n, f.get("distinct_approx", {}).get("billing_codes", ""), f.get("distinct_approx", {}).get("npis", "")]
                        + [pct(rv.get(c, 0), n) for c in FIELDS]
                        + [pct(f.get("percent_of_charges_rows", 0), n), top(f, "negotiation_arrangement"), top(f, "negotiated_type"),
-                          top(f, "billing_class"), top(f, "setting")])
+                          top(f, "billing_class"), top(f, "setting"), kind, ""])
 
     # Plain-language summary: which details show up, where, and the most common insurer notes
-    total = sum(f.get("rows", 0) for f in files)
+    kinds = Counter(area_inventory.view(f, f["scope"]) for f in files)
+    area_rows = sum(f["rows"] for f in files if area_inventory.view(f, f["scope"]) in ("regional", "regional_totals"))
+    files = [f for f in files if area_inventory.view(f, f["scope"]) == "regional"]
+    total = sum(f["rows"] for f in files)
     filled = Counter()
     has = defaultdict(set)
     notes = Counter()
@@ -110,8 +126,10 @@ def main():
         for t in f.get("values", {}).get("negotiation_arrangement", {}).get("top", []):
             arr[t["value"] or "(blank)"] += t["rows"]
     L = [f"# What's in the insurer files: {MONTH}", "",
-         f"{len(files)} files read so far this month, {total:,} in-scope price rows. Counts are real, not sampled. "
-         "Research only: nothing here is shown on the site as a price.", "",
+         f"{area_rows:,} recorded regional rows. Areas may overlap. "
+         f"{kinds['shared_only']} combined inventories and {kinds['unverified']} unverified inventories excluded. "
+         f"{kinds['regional_totals']} regional inventories have totals only. Blank cells are unavailable. "
+         f"Detail below covers {len(files)} regional inventories ({total:,} rows).", "",
          "## How often each detail is filled in", "", "| Detail | Rows with it | Insurers that use it |", "|---|---|---|"]
     for c in FIELDS:
         L.append(f"| {c} | {pct(filled[c], total)} | {', '.join(sorted(has[c])[:6]) + (' …' if len(has[c]) > 6 else '') or '—'} |")

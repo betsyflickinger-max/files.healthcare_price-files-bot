@@ -22,6 +22,9 @@ from pathlib import Path
 
 import boto3
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import area_inventory  # noqa: E402
+
 E = {k: "".join(os.environ.get(k, "").split()) for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET")}
 B = E["R2_BUCKET"] or "upfrontdfwdata"
 MONTH = sys.argv[1] if len(sys.argv) > 1 else date.today().strftime("%Y-%m")
@@ -55,7 +58,7 @@ NETS = {"s7": "networks_s7.csv", "nc": "networks_nc.csv", "ct": "networks_ct.csv
 def main():
     s3 = s3c()
     cards = defaultdict(lambda: defaultdict(lambda: dict(networks=0, reachable=0, problems=[], dated=0, current=0, rows=0, dollar=0, zero=0,
-                                                         roster=0, no_price=0, ends=0, past=0, files_counted=0)))
+                                                         roster=0, no_price=0, ends=0, past=0, files_counted=0, partial=0, withheld=0, detail_rows=0)))
     for scope, (pfx, cdir) in SCOPES.items():
         try:
             man = list(csv.DictReader(io.StringIO(s3.get_object(Bucket=B, Key=pfx + "manifest.csv")["Body"].read().decode())))
@@ -85,9 +88,20 @@ def main():
             if not k:
                 continue
             j = json.loads(s3.get_object(Bucket=B, Key=k)["Body"].read())
+            kind = area_inventory.view(j, cdir)
+            if kind == "regional_totals":
+                c["partial"] += 1
+                c["rows"] += j["rows"]
+                c["roster"] += j["roster_rows"]
+                c["no_price"] += j["roster_listed_no_prices"]
+                continue
+            if kind != "regional":
+                c["withheld"] += 1
+                continue
             if j.get("census_version", 1) < 2:
                 continue  # older inventory without the $0 and roster counts; the backfill is redoing it
             c["files_counted"] += 1
+            c["detail_rows"] += j["rows"]
             c["rows"] += j.get("rows", 0)
             c["dollar"] += j.get("dollar_rows", 0)
             c["zero"] += j.get("zero_dollar_rows", 0)
@@ -104,8 +118,9 @@ def main():
                             files_updated_within_45_days=c["current"], files_with_a_date=c["dated"],
                             pct_zero_dollar_prices=pct(c["zero"], c["zero"] + c["dollar"]),
                             pct_providers_listed_with_no_prices=pct(c["no_price"], c["roster"]),
-                            pct_prices_with_end_date=pct(c["ends"], c["rows"]), pct_prices_past_end_date=pct(c["past"], c["rows"]),
-                            files_inventoried=c["files_counted"], price_rows=c["rows"]))
+                            pct_prices_with_end_date=pct(c["ends"], c["detail_rows"]), pct_prices_past_end_date=pct(c["past"], c["detail_rows"]),
+                            files_inventoried=c["files_counted"], files_totals_only=c["partial"],
+                            files_withheld=c["withheld"], price_rows=c["rows"] if c["files_counted"] or c["partial"] else None))
     OUT.mkdir(parents=True, exist_ok=True)
     f = lambda v: "—" if v is None else f"{v}%"
     L = [f"# Insurer report cards: {MONTH}", "",
@@ -116,6 +131,8 @@ def main():
          "- **$0.00 prices:** share of dollar-type prices listed as $0.00, which tells a patient nothing.",
          "- **Listed, no prices:** providers the insurer lists in-network in our area that have no price at all in the file.",
          "- **End dates:** share of prices with a real contract end date (placeholders like 9999-12-31 don't count); and the share whose end date has already passed.", "",
+         "Combined inventories are excluded. Regional totals contribute to roster counts only. "
+         "Dollar and end date percentages require detailed regional inventories.", "",
          "Counts cover the providers in each area only. '—' = not measured yet (inventory still being filled in).", ""]
     for scope in SCOPES:
         rows = [r for r in out if r["scope"] == scope]

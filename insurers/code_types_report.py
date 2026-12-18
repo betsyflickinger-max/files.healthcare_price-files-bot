@@ -8,6 +8,10 @@ import json
 import os
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import area_inventory  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bot"))
 import store  # noqa: E402
@@ -51,7 +55,11 @@ for k, d in sorted(got, key=lambda kd: kd[0].split("/")[3]):
     latest[(k.split("/")[4], d.get("source_file") or k)] = (k, d)
 print(f"{len(got) - len(latest)} older duplicate census files dropped")
 zero = {"tables": 0, "tables_with_zero": 0, "zero_rows": 0, "dollar_rows": 0, "insurers": set(), "insurers_with_zero": set()}
+excluded = 0
 for k, d in latest.values():
+    if area_inventory.view(d, k.split("/")[4]) != "regional":
+        excluded += 1
+        continue
     # Insurer name as written in the file header (same as census_report.py); the R2 folder name only as a last resort
     ins = (d.get("header", {}).get("reporting_entity_name") or d.get("insurer") or d.get("reporting_entity_name")
            or d.get("network") or k.split("/")[4])
@@ -68,7 +76,9 @@ for k, d in latest.values():
         if "DRG" in str(v["value"]).upper() or str(v["value"]).upper() in ("APR", "APC", "EAPG"):
             by_ins[v["value"]][ins] += v["rows"]
             tables[(v["value"], ins)] += 1
-lines = ["## Billing code types in insurer files (last two census months, one census per file)", "", "| Code type | Rows |", "|---|---|"]
+print(f"{excluded} inventories without regional detail excluded")
+lines = ["## Billing code types in insurer files (last two census months, one census per area and file)", "",
+         f"{excluded} inventories without regional detail excluded. Areas may overlap.", "", "| Code type | Rows |", "|---|---|"]
 lines += [f"| {t} | {n:,} |" for t, n in total.most_common()]
 for t, c in by_ins.items():
     lines += ["", f"### {t}: by insurer", "", "| Insurer | Rows | Tables |", "|---|---|---|"]

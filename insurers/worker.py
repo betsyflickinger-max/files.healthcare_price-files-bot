@@ -31,6 +31,7 @@ import duckdb
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import area_inventory  # noqa: E402
 import bounded_db  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -289,15 +290,25 @@ def split_publish(shared, new, res0, rates, memb, t0, done=None):
         if codes.exists():
             extra["codes"] = d / "codes" / f"{new}.parquet"
             shutil.copy(codes, extra["codes"])
+        # Count only the split tables. A missing combined census must not suppress local totals.
         cf = None
-        if cen.exists():
-            try:
-                c = json.loads(cen.read_text())
-                c["shared_read"] = {"areas": areas, "note": "roster counts are for all these areas together"}
-                cf = d / "census" / f"{new}.json"
-                cf.write_text(json.dumps(c))
-            except Exception:
-                cf = None
+        try:
+            base = json.loads(cen.read_text()) if cen.exists() else {
+                "source_file": new, "network": j.get("network_label", ""),
+                "checked_on": date.today().isoformat(),
+                "header": {"last_updated_on": res.get("file_last_updated_on", "")}}
+            with bounded_db.connect(DATA / "duckdb_spill") as con:
+                rows = con.execute("select count(*) from read_parquet(?)", [str(r_)]).fetchone()[0]
+                roster, no_prices, npis = con.execute(
+                    "select count(*), count(*) filter (where try_cast(priced_rows as bigint)=0), "
+                    "count(distinct npi) from read_parquet(?)", [str(m_)]).fetchone()
+            region = out.strip("/").split("/")[-1]
+            c = area_inventory.regional(base, region, rows, roster, no_prices, npis, areas)
+            path = d / "census" / f"{new}.json"
+            path.write_text(json.dumps(c))
+            cf = path
+        except Exception as e:
+            log(f"[{j['id']}] regional inventory unavailable ({type(e).__name__})")
         try:
             out_res[j["id"]] = publish(j, out, new, res, r_, m_, extra, cf, t0)
         except Exception as e:
