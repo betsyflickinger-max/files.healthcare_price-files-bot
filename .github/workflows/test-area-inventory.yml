@@ -2,7 +2,7 @@ name: Test regional inventory reporting
 on:
   push:
     branches: [codex/area-inventory-2026-12-17]
-    paths: ['.github/workflows/test-area-inventory.yml']
+    paths: ['.github/workflows/test-area-inventory.yml', 'tests/test_area_inventory.py', 'insurers/*.py']
   workflow_dispatch:
 permissions:
   contents: read
