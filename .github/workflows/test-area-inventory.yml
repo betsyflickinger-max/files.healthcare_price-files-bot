@@ -1,0 +1,26 @@
+name: Test regional inventory reporting
+on:
+  push:
+    branches: [codex/area-inventory-2026-12-17]
+    paths: ['.github/workflows/test-area-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            insurers
+            tests
+            bot
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install boto3==1.35.36 pyarrow==19.0.1 requests==2.32.5 duckdb==1.4.3 pytest==8.4.2 thrift==0.22.0
+      - run: python -m py_compile insurers/{worker,census_report,report_cards,code_types_report,area_inventory,repair_dec_c2}.py
+      - run: python -m pytest -q tests/test_worker_memory.py tests/test_area_inventory.py
