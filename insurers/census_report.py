@@ -27,7 +27,7 @@ FIELDS = ["additional_information", "bundled_codes", "covered_services", "billin
           "service_code", "expiration_date", "setting", "billing_code_type_version"]
 
 
-def load():
+def load(keyed=False):
     s3 = boto3.client("s3", endpoint_url=(os.environ.get("STORAGE_ENDPOINT") or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"),
                       aws_access_key_id=E["R2_ACCESS_KEY_ID"], aws_secret_access_key=E["R2_SECRET_ACCESS_KEY"], region_name=(os.environ.get("STORAGE_REGION") or "auto"))
     def read(key):
@@ -39,7 +39,8 @@ def load():
         Bucket=B, Prefix=f"bot/insurers/census/{MONTH}/") for o in page.get("Contents", [])
         if o["Key"].endswith(".json")]
     with ThreadPoolExecutor(max_workers=10) as pool:
-        return dict(pool.map(read, keys))
+        data = dict(pool.map(read, keys))
+    return data if keyed else list(data.values())
 
 
 def pct(n, d):
@@ -77,7 +78,7 @@ def rate_label_section(files):
 
 
 def main(snapshot=None):
-    files = list((load() if snapshot is None else snapshot).values())
+    files = load() if snapshot is None else list(snapshot.values())
     if not files:
         print(f"No inventories for {MONTH} yet.")
         return
