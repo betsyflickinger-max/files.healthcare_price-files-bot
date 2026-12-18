@@ -55,11 +55,11 @@ def test_cards_denominators(tmp_path, monkeypatch):
             return self
 
         def paginate(self, **kwargs):
-            return [{"Contents": [{"Key": k+".json"} for k in recs]}]
+            return [{"Contents": [{"Key": "data_tx/"+k+".json"} for k in recs]}]
 
         def get_object(self, Key, **kwargs):
             b = ("table,insurer,slot\na,E,1\nb,E,2\nc,E,3\nd,F,4\n" if Key.endswith(".csv")
-                 else json.dumps(recs[Key[:-5]]))
+                 else json.dumps(recs[Key.split("/")[-1][:-5]]))
             return {"Body": io.BytesIO(b.encode())}
 
         def put_object(self, Body, **kwargs):
@@ -124,3 +124,36 @@ def test_repair_guardrails():
     s.data[repair.MANIFEST] = original
     assert repair.rebuild(s, "bucket", tab, True)["status"] == "created and verified"
     assert repair.rebuild(s, "bucket", tab, True)["status"] == "already present"
+
+
+def test_split_measures_each_area(tmp_path, monkeypatch):
+    for name in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"):
+        monkeypatch.setenv(name, "offline")
+    import worker
+
+    monkeypatch.setattr(worker, "DATA", tmp_path)
+    monkeypatch.setattr(worker, "log", lambda *args: None)
+    (tmp_path / "census").mkdir()
+    (tmp_path / "census" / "example.json").write_text(json.dumps(BASE))
+    rates, members = tmp_path / "a.parquet", tmp_path / "b.parquet"
+    pq.write_table(pa.table({"npi": ["1"]*3 + ["2"]*6}), rates)
+    pq.write_table(pa.table({"npi": ["1","2","3"], "priced_rows": [3,6,0]}), members)
+    jobs = []
+    for scope, npis in (("tx", ["1","3"]), ("c2", ["3"])):
+        path = tmp_path / (scope+".parquet")
+        pq.write_table(pa.table({"npi": npis}), path)
+        jobs.append((dict(scope=scope, id=scope, slot="test", url="example"), path, f"data/{scope}/"))
+
+    seen = {}
+
+    def capture(j, out, new, res, rates, memb, extra, cf, t0):
+        seen[j["scope"]] = json.loads(cf.read_text())
+        return dict(ok=True)
+
+    monkeypatch.setattr(worker, "publish", capture)
+    result = worker.split_publish(jobs, "example", {}, rates, members, 0)
+    assert all(v["ok"] for v in result.values())
+    assert seen["tx"]["rows"] == 3 and seen["c2"]["rows"] == 0
+    assert seen["tx"]["roster_rows"] == 2 and seen["c2"]["roster_rows"] == 1
+    assert seen["c2"]["roster_listed_no_prices"] == 1
+    assert seen["tx"]["shared_read"]["combined"] == BASE
