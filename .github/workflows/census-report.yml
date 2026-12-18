@@ -23,7 +23,7 @@ env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retr
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
@@ -37,8 +37,19 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install boto3==1.35.36
-      - run: python insurers/census_report.py ${{ inputs.month }}
-      - run: python insurers/report_cards.py
+      - name: Verify and refresh inventory reports
+        env:
+          REQUESTED_MONTH: ${{ inputs.month }}
+        run: |
+          if [[ -z "$REQUESTED_MONTH" || "$REQUESTED_MONTH" == "$(date -u +%Y-%m)" ]]; then
+            python insurers/refresh_inventory.py
+          elif [[ "$REQUESTED_MONTH" =~ ^[0-9]{4}-(0[1-9]|1[0-2])$ ]]; then
+            python insurers/census_report.py "$REQUESTED_MONTH"
+            python insurers/report_cards.py
+          else
+            echo 'Expected YYYY-MM'
+            exit 1
+          fi
       - name: Save the report
         run: |
           git config user.name "price-files-bot"
