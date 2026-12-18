@@ -9,6 +9,7 @@ import csv
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
@@ -29,14 +30,16 @@ FIELDS = ["additional_information", "bundled_codes", "covered_services", "billin
 def load():
     s3 = boto3.client("s3", endpoint_url=(os.environ.get("STORAGE_ENDPOINT") or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"),
                       aws_access_key_id=E["R2_ACCESS_KEY_ID"], aws_secret_access_key=E["R2_SECRET_ACCESS_KEY"], region_name=(os.environ.get("STORAGE_REGION") or "auto"))
-    out = []
-    for page in s3.get_paginator("list_objects_v2").paginate(Bucket=B, Prefix=f"bot/insurers/census/{MONTH}/"):
-        for o in page.get("Contents", []):
-            if o["Key"].endswith(".json"):
-                d = json.loads(s3.get_object(Bucket=B, Key=o["Key"])["Body"].read())
-                d["scope"] = o["Key"].split("/")[4]
-                out.append(d)
-    return out
+    def read(key):
+        d = json.loads(s3.get_object(Bucket=B, Key=key)["Body"].read())
+        d["scope"] = key.split("/")[4]
+        return key, d
+
+    keys = [o["Key"] for page in s3.get_paginator("list_objects_v2").paginate(
+        Bucket=B, Prefix=f"bot/insurers/census/{MONTH}/") for o in page.get("Contents", [])
+        if o["Key"].endswith(".json")]
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        return dict(pool.map(read, keys))
 
 
 def pct(n, d):
@@ -73,8 +76,8 @@ def rate_label_section(files):
     return L
 
 
-def main():
-    files = load()
+def main(snapshot=None):
+    files = list((load() if snapshot is None else snapshot).values())
     if not files:
         print(f"No inventories for {MONTH} yet.")
         return
