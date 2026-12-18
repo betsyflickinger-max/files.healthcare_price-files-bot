@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 5c04ade4e15fd1146faa9da1c7f7b931d5e4468a
+          ref: 9b80f19450b06d4a9259908f61d275654baf6549
           persist-credentials: false
           sparse-checkout: |
             insurers/area_inventory.py
@@ -37,5 +37,5 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
           AWS_RETRY_MODE: adaptive
-          AWS_MAX_ATTEMPTS: "12"
+          AWS_MAX_ATTEMPTS: "3"
         run: python insurers/repair_dec_c2.py --apply
