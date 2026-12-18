@@ -1,13 +1,14 @@
 """Restore missing December C2 regional totals only. No rate downloads or price changes.
 
 The full v2 inventory remains eligible for backfill. No production writes unless
---apply is set. Skip existing inventories and require conditional creation.
+--apply is set. Skip existing inventories and verify each new object on readback.
 """
 import argparse
 import csv
 import io
 import json
 import struct
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -106,7 +107,19 @@ def rebuild(s3, bucket, table, apply=False):
         if not missing(s3, bucket, dest):
             return {"status": "already present"}
         body = json.dumps(item, sort_keys=True).encode()
-        s3.put_object(Bucket=bucket, Key=dest, Body=body, IfNoneMatch="*")
+        # Match fleet.create_only for B2. Fail closed on all errors except a confirmed
+        # missing key. The manifest and both stored tables must also still match.
+        endpoint = getattr(getattr(s3, "meta", None), "endpoint_url", "")
+        if endpoint.rstrip("/").endswith(".backblazeb2.com"):
+            time.sleep(3)
+            if before != fingerprint(s3, bucket, before):
+                raise ValueError("source changed before creation")
+            if not missing(s3, bucket, dest):
+                return {"status": "already present"}
+            s3.put_object(Bucket=bucket, Key=dest, Body=body)
+            time.sleep(3)
+        else:
+            s3.put_object(Bucket=bucket, Key=dest, Body=body, IfNoneMatch="*")
         if read(s3, bucket, dest, 1 << 20) != body:
             raise ValueError("readback failed")
     return {"status": "created and verified" if apply else "verified dry run", "record": item}
