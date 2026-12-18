@@ -130,9 +130,29 @@ def header_date(out):
     return m.group(1) if m else ""
 
 
+def clear_leftovers(new=""):
+    """Dec 18, 2026: a read that dies (disk full, out of memory) leaves its working files on the machine: the reader's
+    temporary folder, the half-written table, the downloaded or unpacked file. The next file on the same machine then
+    starts on a full disk and fails too (Aetna's c2 "1if" file failed on Dec 13 before reading a byte, disk 386 of 387
+    GB used). Each machine reads one file at a time in its own folder, so before a read nothing here is in use.
+    `new` = the table name of a read that just failed: its half-written tables go too."""
+    for p in DATA.glob("tmp*"):
+        if p.is_dir():
+            shutil.rmtree(p, ignore_errors=True)
+    for pat in ("dl_*", "dl.7z", "cs_*.json.gz"):
+        for p in DATA.glob(pat):
+            p.unlink(missing_ok=True)
+    for d in ("unpacked", "duckdb_spill"):
+        shutil.rmtree(DATA / d, ignore_errors=True)
+    if new:
+        for sub in ("rates", "membership", "codes", "ends"):
+            (DATA / sub / f"{new}.parquet").unlink(missing_ok=True)
+
+
 def one(job, shared=None, done=None):
     """Read one insurer file. shared (Oct 24, 2026): [(job, scope file, out prefix)] for every area this read serves;
     the extractor then runs once with all their providers and split_publish() writes each area's own tables."""
+    clear_leftovers()
     t0 = time.time()
     url, label = job["url"], job["network_label"]
     src, extra = url, []
@@ -167,6 +187,7 @@ def one(job, shared=None, done=None):
         if "premature EOF" in res["error"]:  # Oct 15, 2026: Community Health Choice's server stops every file at 128,000 bytes
             res["error"] = ("insurer's file is cut off: it ends partway through the price list (a problem with the "
                             "insurer's file, not the reader) | " + res["error"])[:1500]
+        clear_leftovers(new)   # Dec 18: free the disk now, not only when the next file starts
         return res
     if not shared:
         return publish(job, OUT, new, res, rates, memb, {s: DATA / s / f"{new}.parquet" for s in ("codes", "ends")},
