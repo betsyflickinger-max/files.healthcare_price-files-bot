@@ -77,7 +77,8 @@ for k, d in latest.values():
             by_ins[v["value"]][ins] += v["rows"]
             tables[(v["value"], ins)] += 1
 print(f"{excluded} inventories without regional detail excluded")
-lines = ["## Billing code types in insurer files (last two census months, one census per file)", "", "| Code type | Rows |", "|---|---|"]
+lines = ["## Billing code types in insurer files (last two census months, one census per area and file)", "",
+         f"{excluded} inventories without regional detail excluded. Areas may overlap.", "", "| Code type | Rows |", "|---|---|"]
 lines += [f"| {t} | {n:,} |" for t, n in total.most_common()]
 for t, c in by_ins.items():
     lines += ["", f"### {t}: by insurer", "", "| Insurer | Rows | Tables |", "|---|---|---|"]
