@@ -575,9 +575,13 @@ def build_nppes(s3, bucket, limit):
         path = new_temp()
         writer, n = None, 0
         with z.open(name) as f:
+            header = next(csv.reader([f.readline().decode("utf-8-sig")]))
+        with z.open(name) as f:
             reader = pacsv.open_csv(
                 f,
-                convert_options=pacsv.ConvertOptions(strings_can_be_null=True),
+                convert_options=pacsv.ConvertOptions(
+                    strings_can_be_null=True, column_types={c: pa.string() for c in header}
+                ),
                 read_options=pacsv.ReadOptions(block_size=32 << 20),
             )
             for batch in reader:
