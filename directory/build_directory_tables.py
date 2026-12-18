@@ -369,6 +369,11 @@ def practitioner(d):
     }
 
 
+def new_temp():
+    with tempfile.NamedTemporaryFile(suffix=".parquet", delete=False) as tmp:
+        return tmp.name
+
+
 def upload(s3, bucket, path, key):
     s3.upload_file(path, bucket, key, Config=CFG)
     return s3.head_object(Bucket=bucket, Key=key)["ContentLength"]
@@ -533,7 +538,7 @@ def build_nppes(s3, bucket, limit):
         [(v, pa.string()) for v in NPPES_COLS.values()]
         + [("primary_taxonomy_code", pa.string()), ("taxonomy_codes", pa.string())]
     )
-    path = tempfile.mktemp(suffix=".parquet")
+    path = new_temp()
     writer = pq.ParquetWriter(path, schema, compression="zstd")
     n = 0
     with z.open(name) as f:
@@ -567,7 +572,7 @@ def build_nppes(s3, bucket, limit):
         ("endpoint_pfile", "endpoints"),
     ):
         name = member(prefix)
-        path = tempfile.mktemp(suffix=".parquet")
+        path = new_temp()
         writer, n = None, 0
         with z.open(name) as f:
             reader = pacsv.open_csv(
