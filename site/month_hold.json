@@ -4,8 +4,8 @@
   "until_done": [
     "files-first"
   ],
-  "release_by": "2026-12-31T00:00",
-  "why": "Dec 15, 2026 (Betsy: 'instead of building state pages, can you dedicate all resources to reading all the files?'): every state page build is paused so the rented machines and the card go to reading insurer files. 'files-first' in until_done is not a build: it never finishes, so the pause stays until hold is set to false or release_by. All 13 state scopes are in pause_scopes, so a build at split or build stops and its machines are shut down (finished batches stay in storage; only the batch each machine was on is redone), and a build at 'wait' stays there because no December build id is in until_done any more. North Carolina stays paused as before (Dec 11). NOT covered: a build already at stage hosp (stb1, stla, staz, stc1, stc3): the hospital step (site/hosp_area.py) does not read this file. DFW is not a state build and is not touched. release_by is unchanged (Dec 31, 00:00 UTC = Dec 30, 6 PM CT).",
+  "release_by": null,
+  "why": "Keep the files-first hold until explicit review. No calendar restart. Existing hospital steps continue.",
   "pause_scopes": [
     "s7",
     "nc",
@@ -22,6 +22,11 @@
     "c3"
   ],
   "_history": [
+    {
+      "until_done": ["files-first"],
+      "release_by": "2026-12-31T00:00",
+      "why": "Dec 15, 2026 (Betsy: 'instead of building state pages, can you dedicate all resources to reading all the files?'): every state page build is paused so the rented machines and the card go to reading insurer files. 'files-first' in until_done is not a build: it never finishes, so the pause stays until hold is set to false or release_by. All 13 state scopes are in pause_scopes, so a build at split or build stops and its machines are shut down (finished batches stay in storage; only the batch each machine was on is redone), and a build at 'wait' stays there because no December build id is in until_done any more. North Carolina stays paused as before (Dec 11). NOT covered: a build already at stage hosp (stb1, stla, staz, stc1, stc3): the hospital step (site/hosp_area.py) does not read this file. DFW is not a state build and is not touched. release_by is unchanged (Dec 31, 00:00 UTC = Dec 30, 6 PM CT)."
+    },
     {
       "until_done": [
         "stc1-2026-10",
