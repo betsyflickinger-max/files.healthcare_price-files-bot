@@ -108,14 +108,17 @@ def typed_rates(tbl, con):
     return out.select(schema.names).cast(schema)
 
 
-def stream_to_parquet(cmd, dest, consts):
+def stream_to_parquet(cmd, dest, consts, audit_dir=None):
     """Run mrfrows with CSV on stdout and write Parquet batch by batch: no big temporary file."""
     import pyarrow as pa
     import pyarrow.csv as pcsv
     import pyarrow.parquet as pq
     import queue
     import threading
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE)
+    env = os.environ.copy()
+    if audit_dir is not None:
+        env.update(MRF_EXCLUSIONS=str(audit_dir / "excluded.json"), MRF_COUNTS=str(audit_dir / "counts.json"))
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, env=env)
     reader = pcsv.open_csv(p.stdout, read_options=pcsv.ReadOptions(block_size=16 << 20),
                            # names like BCBSTX's sometimes contain a line break (quoted by mrfrows)
                            parse_options=pcsv.ParseOptions(newlines_in_values=True),
@@ -204,13 +207,31 @@ def extract(path, ctx):
     tmp = Path(tempfile.mkdtemp(dir=DATA))
     members = {}
     n_refs = 0
+    diagnostics = {"version": 1, "roster_entries": 0, "roster_fetch_failures": 0,
+                   "roster_entries_without_selected_provider": 0}
+    # Cap diagnostics separately from the production lookup. Never infer an
+    # undefined reference once any definitions were omitted from this map.
+    excluded = {}
+    complete = True
+
+    def record(pr, reason):
+        nonlocal complete
+        key = str(pr.get("provider_group_id"))
+        if len(excluded) >= 65536 or len(key) > 96 or pr.get("provider_group_id") is None:
+            complete = False
+            return
+        excluded[key] = reason if excluded.get(key, reason) == reason else "ambiguous"
+
     with open(tmp / "refmap.tsv", "w") as rm:
         for pr in s6.roster_items_any(path):   # Oct 24: falls back to a parser for very long ids (Mountain Health)
+            diagnostics["roster_entries"] += 1
             groups = pr.get("provider_groups")
             if pr.get("location") and not groups:
                 try:
                     groups = s6.fetch_remote_groups(pr["location"])
                 except Exception:
+                    diagnostics["roster_fetch_failures"] += 1
+                    record(pr, "failed")
                     continue
             nets = pr.get("network_name") or []
             nets = [nets] if isinstance(nets, str) else nets
@@ -222,11 +243,20 @@ def extract(path, ctx):
                 m["nets"].update(x for x in nets if x)
                 hit = True
             n_refs += hit
+            if not hit:
+                diagnostics["roster_entries_without_selected_provider"] += 1
+                record(pr, "outside" if any(g.get("npi") for g in groups or []) else "empty")
     print(f"  roster: {n_refs:,} provider groups include in-scope providers; {len({k[0] for k in members}):,} NPIs", flush=True)
     (tmp / "npis.txt").write_text("\n".join(npis))
     if ctx.get("fields_only"):
         return fields_only(path, ctx, meta, label, source_file, tmp)
 
+    try:
+        (tmp / "excluded.json").write_text(json.dumps({"Groups": excluded, "Complete": complete}))
+    except OSError:
+        complete = False
+    diagnostics["reference_map_complete"] = complete
+    excluded.clear()
     RATES.mkdir(parents=True, exist_ok=True)
     MEMB.mkdir(parents=True, exist_ok=True)
     st = stem(source_file)
@@ -237,7 +267,11 @@ def extract(path, ctx):
     stream_to_parquet(cmd, RATES / (st + ".parquet"), {
         "reporting_entity_name": meta.get("reporting_entity_name", ""), "file_label": label,
         "last_updated_on": meta.get("last_updated_on", ""), "source_file": source_file,
-        "source_url": ctx.get("source_url", ""), "checked_on": today})
+        "source_url": ctx.get("source_url", ""), "checked_on": today}, audit_dir=tmp)
+    try:
+        diagnostics.update(json.loads((tmp / "counts.json").read_text()))
+    except (OSError, ValueError, TypeError):
+        diagnostics["reader_counts_unavailable"] = True
     con = duck()
     lit = lambda s: "'" + str(s or "").replace("'", "''") + "'"
     n_rows = con.execute(f"select count(*) from '{RATES / (st + '.parquet')}'").fetchone()[0]
@@ -268,7 +302,7 @@ def extract(path, ctx):
     # If the child is killed, it is tried once more with less memory; if that fails too, only the inventory is skipped.
     con.close()
     args = (RATES / (st + ".parquet"), CENSUS / (st + ".json"), meta, label, source_file, ctx.get("source_url", ""),
-            n_rows, n_refs, len({k[0] for k in members}))
+            n_rows, n_refs, len({k[0] for k in members}), diagnostics)
     import multiprocessing as mp
     for low in (False, True):
         ch = mp.get_context("fork").Process(target=_census_child, args=(args, low))
@@ -321,7 +355,7 @@ def fields_only(path, ctx, meta, label, source_file, tmp):
     print(f"  fields only: {n.get('item', 0):,} items, {n.get('note', 0):,} price notes -> fields/{st}.parquet", flush=True)
 
 
-def census(con, rates, dest, meta, label, source_file, source_url, n_rows, n_groups, n_npis):
+def census(con, rates, dest, meta, label, source_file, source_url, n_rows, n_groups, n_npis, diagnostics=None):
     """'What's in the file' inventory + per-provider contract end dates (pipeline/inventory.py).
     Real counts, no sampling; research only, never shown as a price."""
     import inventory
@@ -330,6 +364,8 @@ def census(con, rates, dest, meta, label, source_file, source_url, n_rows, n_gro
             "header": {k: v for k, v in meta.items() if isinstance(v, (str, int, float, bool))},
             "roster_provider_groups_in_scope": n_groups, "roster_npis_in_scope": n_npis}
     out = inventory.census(con, t, base)
+    if diagnostics is not None:
+        out["read_counts"] = diagnostics
     try:   # Nov 7, 2026: counts of "may never be used" labels (labels only; off until Betsy switches it on, see rate_labels.py)
         import rate_labels
         if rate_labels.IN_CENSUS:
