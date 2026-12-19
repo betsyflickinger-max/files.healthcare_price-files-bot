@@ -194,6 +194,9 @@ func main() {
 			"billing_code_type_version", "description", "additional_information", "bundled_codes", "covered_services"})
 	}
 
+	excluded := loadExclusions(os.Getenv("MRF_EXCLUSIONS"))
+	var combined counts
+	var countMu sync.Mutex
 	work := make(chan []byte, 4)
 	rowsCh := make(chan [][]string, 4)
 	var wg sync.WaitGroup
@@ -202,8 +205,10 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			var local counts
+			defer func() { countMu.Lock(); combined.merge(local); countMu.Unlock() }()
 			for b := range work {
-				process(b, refs, whos, npis, *fieldsOnly, func(o [][]string) { rowsCh <- o })
+				process(b, refs, whos, npis, *fieldsOnly, &local, excluded, func(o [][]string) { rowsCh <- o })
 			}
 		}()
 	}
@@ -316,6 +321,7 @@ func main() {
 		gz.Close()
 	}
 	sink.Close()
+	combined.save(os.Getenv("MRF_COUNTS"), items, nrows)
 	fmt.Fprintf(os.Stderr, "    done: %d items, %.1f GB uncompressed, %d price rows (%.0f min)\n",
 		items, float64(total)/1e9, nrows, time.Since(t0).Minutes())
 }
@@ -324,20 +330,32 @@ var fieldsHeader = []string{"rec", "billing_code_type", "billing_code", "negotia
 	"description", "bundled_codes", "covered_services", "negotiated_type", "negotiated_rate", "billing_class", "setting",
 	"service_code", "billing_code_modifier", "expiration_date", "tin", "tin_type", "additional_information"}
 
-func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]bool, fieldsOnly bool, emit func([][]string)) {
+func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]bool, fieldsOnly bool, c *counts, excluded exclusions, emit func([][]string)) {
 	var it item
 	if err := json.Unmarshal(b, &it); err != nil {
+		c.Invalid++
 		fmt.Fprintln(os.Stderr, "    ! decode error:", err)
 		return
 	}
+	c.Items++
 	var out [][]string
 	hit := false
 	bundled, covered := compactJSON(it.Bundled), compactJSON(it.Covered)
 	for _, nr := range it.Rates {
+		cause := 0
+		c.Rates++
+		c.Prices += int64(len(nr.Prices))
+		if len(nr.Prices) == 0 {
+			c.NoPrice++
+		}
 		seen := map[who]bool{}
 		var ws []who
 		for _, ref := range nr.Refs {
-			for _, wi := range refs[string(ref)] {
+			selected := refs[string(ref)]
+			if len(selected) == 0 {
+				cause |= c.missing(string(ref), excluded)
+			}
+			for _, wi := range selected {
 				w := whos[wi]
 				if !seen[w] {
 					seen[w] = true
@@ -347,7 +365,10 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 		}
 		for _, g := range nr.Groups {
 			for _, n := range g.NPI {
-				if npis[string(n)] {
+				if !npis[string(n)] {
+					c.Inline++
+					cause |= outside
+				} else {
 					w := who{string(n), strings.ReplaceAll(string(g.TIN.Value), "-", ""), g.TIN.Type}
 					if !seen[w] {
 						seen[w] = true
@@ -357,6 +378,8 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 			}
 		}
 		if len(ws) == 0 {
+			c.Unmatched++
+			c.unselected(cause, int64(len(nr.Prices)))
 			continue
 		}
 		if fieldsOnly {
