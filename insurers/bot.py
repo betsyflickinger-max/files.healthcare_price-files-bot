@@ -642,13 +642,19 @@ def make_room(s3, b, ours, qclaims, need):
 def fill(s3, b, now):
     """Rent machines for unclaimed queue jobs, up to the account's live limit. Returns [(machine name, job id)]."""
     try:
+        blocked = droplets.rental_block(dfw=True)
+        if blocked:
+            print("queue: no new machines:", blocked)
+            stall_watch.check(s3, b, fleet.claims(s3, b))
+            return []
+        reserve = droplets.reserve_only()
         ours = droplets.fleet()
-        if time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) >= RETIRE_FROM and \
+        if not reserve and time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) >= RETIRE_FROM and \
                 any(c < RETIRE_BOOTED_BEFORE for _, _, c, _ in ours):
             if retire_old(s3, b, ours, fleet.claims(s3, b)):
                 ours = droplets.fleet()
         everyone = droplets.names()
-        free = droplets.room() - RESERVE
+        free = droplets.room(dfw=True) - RESERVE
     except Exception as e:
         print("could not read machines or the account limit:", e)
         return []
@@ -667,7 +673,7 @@ def fill(s3, b, now):
             pass
     qjobs, qclaims = fleet.jobs(s3, b), fleet.claims(s3, b)
     room, who = make_room_note(s3, b)
-    if room:
+    if room and not reserve and free >= 0:
         free -= room
         print(f"queue: leaving {room} slots for {who}")
         if free < 0:
@@ -677,11 +683,13 @@ def fill(s3, b, now):
     held = fleet.held_scopes(s3, b, qjobs, everyone)
     for sc, why in held.items():
         print(f"queue: {sc} files not started: {why}")
-    reserve = droplets.reserve_only()   # Dec 9, 2026: card spending is within the DFW reserve of the cap
     try:
         fleet.set_reserve(s3, b, reserve)
     except Exception as e:
         print("could not record the DFW reserve note:", e)
+        if reserve:
+            print("queue: reserve could not be confirmed for workers, deferring new rentals")
+            return []
     if reserve:
         print(f"queue: card spending is within ${droplets.dfw_reserve():,.0f} of the monthly cap: renting for new DFW "
               f"files only (build_approvals.json _dfw_reserve)")
@@ -706,7 +714,7 @@ def fill(s3, b, now):
     for i, (size, job) in enumerate(want, 1):
         name = f"{fleet.NAME}{fleet.mem_gb(size)}g-{stamp}-{i:02d}"
         try:
-            droplets.create(name, user_data(env), size)
+            droplets.create(name, user_data(env), size, dfw=bool(fleet.reserve_jobs([job])))
         except Exception as e:
             print(f"could not rent a machine for {job['id']}: {str(e)[:200]}")
             break  # the account or region is full; the next pass tries again

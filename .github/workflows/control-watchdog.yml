@@ -16,6 +16,12 @@ env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retr
   AWS_RETRY_MODE: adaptive
   AWS_MAX_ATTEMPTS: "12"
 
+# Serialize timer, native schedule and manual runs without interrupting active work.
+concurrency:
+  group: scheduled-control-watchdog
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   check:
     runs-on: ubuntu-latest

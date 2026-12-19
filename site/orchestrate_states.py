@@ -209,7 +209,11 @@ def month_hold():
     site/month_hold.json (states not live yet) haven't finished their hospital step, a build that hasn't started ('wait')
     stays waiting. Builds already under way carry on. Releases itself when every listed build is done; returns what's left."""
     try: h = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'month_hold.json')))
-    except Exception: return []
+    except Exception: return ['hold configuration unavailable']
+    if not isinstance(h, dict) or type(h.get('hold')) is not bool:
+        return ['invalid hold configuration']
+    if h['hold'] and h.get('until_done') == ['files-first'] and not h.get('release_by'):
+        return ['files-first']
     if not h.get('hold') or O.BID in h.get('until_done', []): return []
     # Nov 7, 2026: "release_by" (UTC) lets the hold go on its own, so a listed build that never finishes can't hold forever
     if h.get('release_by') and time.strftime('%Y-%m-%dT%H:%M', time.gmtime()) >= h['release_by']: return []

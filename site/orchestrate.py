@@ -22,6 +22,7 @@ B = E.get('R2_BUCKET', 'upfrontdfwdata')
 s3 = boto3.client('s3', endpoint_url=(os.environ.get("STORAGE_ENDPOINT") or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"), aws_access_key_id=E['R2_ACCESS_KEY_ID'],
                   aws_secret_access_key=E['R2_SECRET_ACCESS_KEY'], region_name=(os.environ.get('STORAGE_REGION') or 'auto'))
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(HERE))
 BID = E.get('BUILD') or time.strftime('%Y-%m')
 # Oct 23, 2026 (Betsy: "set up the DFW update"): a mid-month DFW rebuild, so networks added after the month's build
 # (UMR, NEXUS ACO, UnitedHealthcare Core / Core EPO / Select Plus / Navigate, Aetna's 4 national networks, Anthem Blue High
@@ -82,39 +83,23 @@ def ls(p): return [o['Key'] for pg in s3.get_paginator('list_objects_v2').pagina
 def do(method, path, body=None):
     req = urllib.request.Request('https://api.digitalocean.com/v2' + path, method=method, data=json.dumps(body).encode() if body else None,
                                  headers={'Authorization': 'Bearer ' + E['DIGITALOCEAN_TOKEN'], 'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req) as r: return json.loads(r.read() or b'{}')
+    options = {'timeout': 30} if path == '/customers/my/balance' else {}
+    with urllib.request.urlopen(req, **options) as r:
+        return json.loads(r.read() or b'{}')
 def droplets(): return do('GET', '/droplets?per_page=200')['droplets']
-def over_card_cap():
-    """Oct 29, 2026: this month's spend beyond the DigitalOcean credit has reached the cap Betsy OK'd
-    (build_approvals.json "_card_cap"): start no new machines. An API hiccup never stops a build."""
-    try:
-        b = do('GET', '/customers/my/balance')
-        mtd, bal = float(b.get('month_to_date_usage') or 0), float(b.get('account_balance') or 0)
-        cap = float(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build_approvals.json')))['_card_cap']['usd'])
-        return mtd - (-bal if bal < 0 else 0.0) >= cap
-    except Exception:
-        return False
+def rental_block():
+    import rental_guard
+    return rental_guard.blocked(lambda: do('GET', '/customers/my/balance'), dfw=is_dfw_build(BID))
+
+
 def is_dfw_build(bid):
     """The DFW monthly build's id is the month (2026-12, 2026-12a); every other build's id starts with letters."""
     import re
     return bool(re.fullmatch(r'\d{4}-\d{2}[a-z]?', bid or ''))
-def in_dfw_reserve():
-    """Dec 9, 2026 (Betsy): card spending is within the DFW reserve of the cap (build_approvals.json "_dfw_reserve").
-    From here to the cap only the DFW monthly build starts machines. An API hiccup never stops a build."""
-    try:
-        b = do('GET', '/customers/my/balance')
-        mtd, bal = float(b.get('month_to_date_usage') or 0), float(b.get('account_balance') or 0)
-        ok = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'build_approvals.json')))
-        cap, res = float(ok['_card_cap']['usd']), float(ok.get('_dfw_reserve', {}).get('usd', 0))
-        return res > 0 and cap - res <= mtd - (-bal if bal < 0 else 0.0) < cap
-    except Exception:
-        return False
 def free_slots():
-    if over_card_cap():
-        print('card spending cap reached for this month: no new machines (build_approvals.json _card_cap)')
-        return 0
-    if not is_dfw_build(BID) and in_dfw_reserve():
-        print('card spending is inside the DFW reserve: no new machines for this build (build_approvals.json _dfw_reserve)')
+    reason = rental_block()
+    if reason:
+        print('No new machines:', reason)
         return 0
     return int(do('GET', '/account')['account']['droplet_limit']) - RESERVE - len(droplets())
 
@@ -153,6 +138,10 @@ chmod +x /root/run.sh
 setsid nohup /root/run.sh < /dev/null > /root/run.out 2>&1 &
 """
 def launch(role, size, script, env):
+    reason = rental_block()
+    if reason:
+        log('No new machines:', reason)
+        return False
     name = f'upfront-site-{BID}-{role}'
     ud = userdata(script, dict(env, ROLE=role))
     # Nov 3, 2026: m-8vcpu-64gb-intel is only offered in nyc2/sfo2, so every launch in REGIONS failed quietly (Washington's

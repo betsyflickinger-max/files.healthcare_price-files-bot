@@ -12,7 +12,7 @@ const JOBS = [
   ['*/10 * * * *', 'insurers.yml', { dry_run: 'false', fill: 'true' }],          // quick fill: collect results, start waiting files
   ['47 */6 * * *', 'insurers.yml', { dry_run: 'false', scheduled: 'true' }],     // full check for new insurer files
   ['19 */6 * * *', 'inventory-backfill.yml'],
-  ['29 */6 * * *', 'site-build.yml'],
+  // site-build.yml is manual only. state-builds.yml already runs the DFW and Texas steps.
   ['41 * * * *', 'state-pages.yml'],
   ['11 * * * *', 'nc-pages.yml'],
   ['17 9 2 * *', 'catalog.yml', { insurer: 'anthem', cmd: 'build' }],

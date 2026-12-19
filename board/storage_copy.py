@@ -216,6 +216,11 @@ def switched():
 
 
 def main():
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "insurers"))
+    import droplets
+    reason = droplets.rental_block()
+    if reason:
+        sys.exit("Copy machine deferred: " + reason)
     force = os.environ.get("FORCE") == "true"
     mode = (os.environ.get("MODE") or "full").strip()
     if mode not in ("full", "topup", "final"):

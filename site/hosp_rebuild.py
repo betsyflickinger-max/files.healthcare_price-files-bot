@@ -341,8 +341,9 @@ def cmd_start(a, s3, b):
         log("every file in this scope is already done; nothing to rent")
         return
     import droplets
-    if droplets.over_cap():
-        sys.exit("REFUSED: this month's card spending cap is reached (build_approvals.json _card_cap); no machines rented")
+    reason = droplets.rental_block()
+    if reason:
+        sys.exit("REFUSED: " + reason)
     n, waited = 0, 0
     while True:
         n = free_machines(a.machines, len(todo), s3, b, a.scope)
