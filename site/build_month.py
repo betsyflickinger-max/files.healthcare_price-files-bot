@@ -37,7 +37,7 @@ def month_for(stb, s3=None, bucket=None):
         prev = _prev(cur)
         ins = _stage(s3, bucket, f'site/builds/{stb}-{prev}/state.json')
         if ins in ('split', 'build'): return prev
-        if ins == 'hosp' and _stage(s3, bucket, f'site/builds/hosp-{stb}-{prev}/state.json') != 'done': return prev
+        if ins == 'hosp' and _stage(s3, bucket, f'site/builds/hosp-{stb}-{prev}/state.json') not in ('done', 'publication_failed'): return prev
     except Exception as e:
         print('build_month: check failed, using this month:', repr(e)[:120], flush=True)
     return cur
