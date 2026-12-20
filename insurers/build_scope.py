@@ -21,6 +21,8 @@ import pyarrow.parquet as pq
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from npi_status import status
 import store  # noqa: E402
 
 INDEX = "https://download.cms.gov/nppes/NPI_Files.html"
@@ -32,7 +34,7 @@ COLS = dict(npi="NPI", entity_type="Entity Type Code", org="Provider Organizatio
             state="Provider Business Practice Location Address State Name",
             zip="Provider Business Practice Location Address Postal Code",
             phone="Provider Business Practice Location Address Telephone Number",
-            deactivated="NPI Deactivation Date")
+            deactivated="NPI Deactivation Date", reactivated="NPI Reactivation Date")
 
 
 def main():
@@ -57,7 +59,7 @@ def main():
                 f.write(ch)
     z = zipfile.ZipFile(zp)
     main_csv = next(n for n in z.namelist() if re.match(r"npidata_pfile_\d+-\d+\.csv$", n))
-    rows = {k: [] for k in ("npi", "entity_type", "name", "credential", "taxonomy_1", "address", "city", "zip5", "phone", "deactivated", "state")}
+    rows = {k: [] for k in ("npi", "entity_type", "name", "credential", "taxonomy_1", "address", "city", "zip5", "phone", "deactivated", "state", "reactivated", "npi_status")}
     seen = kept = 0
     with z.open(main_csv) as fb:
         rd = csv.reader(io.TextIOWrapper(fb, encoding="utf-8", errors="replace", newline=""))
@@ -80,6 +82,8 @@ def main():
             rows["zip5"].append(row[ix["zip"]][:5])
             rows["phone"].append(row[ix["phone"]] or None)
             rows["deactivated"].append(row[ix["deactivated"]] or None)
+            rows["reactivated"].append(row[ix["reactivated"]] or None)
+            rows["npi_status"].append(status(rows["deactivated"][-1], rows["reactivated"][-1]))
             rows["state"].append(pst)
             if seen % 1_000_000 == 0:
                 print(f"  {seen:,} read, {kept:,} in {st}", flush=True)
@@ -100,8 +104,9 @@ def from_api(states, label, st):
         s3.head_object(Bucket=b, Key=key)
         print(f"NPPES file not available; {key} already exists (from NPPES), kept as is")
         return
-    except Exception:
-        pass
+    except Exception as exc:
+        if not store.missing(exc):
+            raise
     pre = Path(__file__).resolve().parent.parent / "data" / "scope_prebuilt" / f"{label}_npis_all.parquet"
     if pre.exists():   # Oct 22, 2026: built with insurers/npi_api.py elsewhere (GitHub's runners were throttled) and committed
         s3.upload_file(str(pre), b, key)
@@ -112,6 +117,8 @@ def from_api(states, label, st):
         return
     print(f"NPPES file not available (download page down); building {st} from the NPI Registry API", flush=True)
     rows, info = npi_api.build(states)
+    if not rows["npi"] or set(rows["state"]) != states:
+        raise RuntimeError("Incomplete registry coverage, no scope uploaded")
     out = Path(f"{label}_npis_all.parquet")
     pq.write_table(pa.table({k: pa.array(v, pa.string()) for k, v in rows.items()}), out, compression="zstd")
     s3.upload_file(str(out), b, key)

@@ -189,6 +189,8 @@ def audit_area(args):
         o.add('E2', detail='no Price Finder page in the bundle for ' + a['path'])
         return o.__dict__
     D, _, fp = pp.page_data(page)
+    import provider_recovery as recovery
+    history = recovery.materialize(page, D) if slug in recovery.AREAS else None
     # Nov 9, 2026: pages carrying the stay-weight filter (procedure_pages.drop_drg_weights, Nov 7) never show a hospital-file
     # stay amount under $100, so one left in the data is Info (D3p), not Critical
     drgw = '/*DRGW' in open(page, encoding='utf-8', errors='replace').read()
@@ -209,6 +211,18 @@ def audit_area(args):
             npis = json.loads(store.s3.get_object(Bucket=store.B, Key=pre[:-2] + 'npis.json')['Body'].read())
         except Exception:
             npis = []
+    if history and len(npis) == history['size']:
+        if history.get('version') == 2:
+            recovery.require(history['indexHash'] == recovery.index_hash(npis), 'audit provider index changed')
+            ref = recovery.reference(store.s3, store.B, slug)
+            known = set(map(str, npis))
+            added = [n for n in ref['npis'] if n not in known]
+            recovery.require(len(added) == len(history['fac']), 'audit provider order changed')
+            npis.extend(added)
+        else:
+            npis.extend([''] * len(history['fac']))
+    elif history and history.get('version') == 2:
+        raise ValueError('Recovery audit needs an aligned provider index')
     if len(npis) != len(fac):
         npis = [''] * len(fac)
     # C1 once per provider
@@ -265,8 +279,10 @@ def audit_area(args):
     for c in codes:
         C = D['codes'][c]
         drg = 'DRG' in (C.get('type') or '')
-        t = store.get(a, 't', c) or {}
-        f = t.get('f') or C.get('f') or {}
+        t = {} if history and c in history['only'] else store.get(a, 't', c)
+        if history and c in history['rates'] and t is None:
+            raise ValueError('Missing native file for overlapping code')
+        f = recovery.with_history(history, c, (t or {}).get('f') or C.get('f') or {})
         cols = {k: [] for k in ins_schema.names}
         med = {}
         for fee in (0, 1):
