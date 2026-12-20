@@ -12,6 +12,7 @@ State lives in R2: bot/insurers/manifest.csv (one row per network), runs/<run_id
 results, logs). Unchanged networks get last_checked = today, which the site uses as "checked on".
 """
 import argparse
+import os
 import csv
 import io
 import json
@@ -541,11 +542,18 @@ def launch(s3, b, man, now, dry):
     queued = [m for m in man.values() if m.get("status") == "queued" and m.get("next_url")]
     # Oct 20, 2026: a new area's files wait until its provider list exists (workflow "Build provider list"), instead of
     # renting machines that would fail on the missing list. They go in line on the first pass after it appears.
+    scope_key = SCOPES[SCOPE][1]
+    digest = os.environ.get("PROVIDER_VERSION_" + SCOPE.upper())
+    if digest:
+        import re
+        if SCOPE not in {"az","b1","b4","c1","c2","c3","la"} or not re.fullmatch("[a-f0-9]{64}",digest):
+            raise ValueError("Invalid provider list version")
+        scope_key = f"data/scope/versions/{SCOPE}/{digest}.parquet"
     if queued and not dry:
         try:
-            s3.head_object(Bucket=b, Key=SCOPES[SCOPE][1])
+            s3.head_object(Bucket=b, Key=scope_key)
         except ClientError:
-            print(f"queue: {len(queued)} {SCOPE} files wait for the provider list {SCOPES[SCOPE][1]}")
+            print(f"queue: {len(queued)} {SCOPE} files wait for the provider list {scope_key}")
             return fill(s3, b, now)
     run_id = now.strftime("%Y%m%d-%H%M")
     for m in queued:
@@ -555,11 +563,15 @@ def launch(s3, b, man, now, dry):
                    size=size, mem=fleet.mem_gb(size), backfill="1" if m.get("backfill") == "1" else "",
                    fields_only="1" if m.get("backfill") == "1" and REREAD_FIELDS_ONLY else "",
                    run_id=run_id, done_key=f"{P}runs/{run_id}/done/{m['slot']}.json", out_prefix=SCOPES[SCOPE][2],
-                   scope_key=SCOPES[SCOPE][1], hold_key=P + "hold.txt",
+                   scope_key=scope_key, hold_key=P + "hold.txt",
                    nogha=(m.get("detail") or "").startswith(NOGHA_MARK))
         if dry:
             print(f"[dry run] would queue {job['id']} ({size})")
             continue
+        if os.environ.get("NETWORK_TRACE")=="1":
+            job["network_trace"]="1"
+        if digest:
+            job["scope_sha256"] = digest
         fleet.put_job(s3, b, job)
         u = m.pop("next_url")
         m.update(status="running", run_id=run_id, launched_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"), droplet_id="",

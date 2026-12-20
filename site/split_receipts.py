@@ -73,6 +73,8 @@ def inspect(client, bucket, state, root, markers, scope, selected):
     rosters = inventory(client, bucket, root + 'membership/', '.parquet')
     receipts = inventory(client, bucket, markers, '.json')
     providers = head(client, bucket, scope)
+    scopes = {scope: providers}
+    pins = state.get("scope_pins", {})
     verified = state.setdefault('receipt_checks', {}).setdefault(markers, {})
     done, review, pending = set(), {}, []
     seen = state.setdefault('known_receipts', {}).setdefault(markers, [])
@@ -87,6 +89,30 @@ def inspect(client, bucket, state, root, markers, scope, selected):
             review[table] = 'missing membership'
             continue
         marker = receipts.get(table)
+        if state.get("versioned_area"):
+            import scope_versions
+            try:
+                parts = [rate,rosters[table]]
+                # Reuse assignments only for identical listed generations within this build.
+                cache=state.setdefault("scope_bindings",{})
+                generation=fingerprint(parts)
+                previous=cache.get(table)
+                if marker and previous and previous[0]==generation:
+                    sk=previous[1]
+                else:
+                    sk,_ = scope_versions.resolve(client,bucket,state["versioned_area"],parts,marker is not None)
+                    cache[table]=[generation,sk]
+                if sk not in scopes:
+                    scopes[sk]=head(client,bucket,sk)
+                providers=scopes[sk]
+                pin=fingerprint(parts+[providers])
+                if table in pins and pins[table]!=pin:
+                    raise ValueError("Input changed after assignment")
+                pins[table]=pin
+                state["scope_pins"]=pins
+            except (ClientError,ValueError) as exc:
+                review[table]=str(exc) if isinstance(exc,ValueError) else "Missing provider version"
+                continue
         if marker is None:
             if table in known:
                 review[table] = 'receipt disappeared'

@@ -112,9 +112,23 @@ def s7_busy():
     return len(left) - n_skip
 
 
-def state_npis():
+def split_environment(st, job):
+    env = dict(SCOPE=SCOPE, MEM='24GB', THREADS='8', WORK='/d')
+    if st.get('versioned_area'):
+        import scope_versions
+        env['SCOPE_BATCH'] = scope_versions.pack(job, st['scope_pins'])
+    else:
+        env['TABLES'] = ','.join(job)
+    return env
+
+
+def state_npis(version=None):
     import duckdb
-    s3.download_file(B, f'data/scope/{SCOPE}_npis_all.parquet', '/tmp/s7_npis_all.parquet')
+    import scope_versions
+    key=scope_versions.key(SCOPE,version) if version else f'data/scope/{SCOPE}_npis_all.parquet'
+    s3.download_file(B,key,'/tmp/s7_npis_all.parquet')
+    if version:
+        scope_versions.verify('/tmp/s7_npis_all.parquet',version)
     c, out = duckdb.connect(), {}
     for st, slug in STATES.items():
         c.execute(f"copy (select * from read_parquet('/tmp/s7_npis_all.parquet') where upper(state) = '{st}') to '/tmp/npis_{slug}.parquet' (format parquet, compression zstd)")
@@ -142,7 +156,9 @@ def base_rules(st, slug):
             ms = [m for m in ms if m != tout(slug)]
             fr = REBUILD.get('from')
             base = (pre + fr.strip('/') + '/') if fr else next((m for m in reversed(ms) if exists(m + 'embed.json')), None)
-            br[slug] = (getj(base + 'build_env.json', {}) or {}).get('env', {}).get('FIELDRULES', '') if base else ''
+            settings = (getj(base + 'build_env.json', {}) or {}).get('env', {}) if base else {}
+            br[slug] = settings.get('FIELDRULES', '')
+            st.setdefault('base_network_trace', {})[slug] = settings.get('NETWORK_TRACE') == '1'
         except Exception as e:
             log('base build rules not read for', slug, repr(e)[:120]); return ''
     return br[slug]
@@ -636,6 +652,13 @@ def main():
             # machines finish files (before, a build couldn't start while the reader held every slot)
             putj('bot/fleet/build_wants_room.json', {'build': O.BID, 'at': time.time()})
             log('not enough free machines; waiting (asked the insurer reader to leave room)'); return putj(SP + 'state.json', st)
+        if E.get("NETWORK_TRACE")=="1" and not UPDATE:
+            st["network_trace"]="1"
+        version=E.get("PROVIDER_VERSION_"+SCOPE.upper())
+        if version:
+            import scope_versions
+            s3.head_object(Bucket=B,Key=scope_versions.key(SCOPE,version))
+            st.update(versioned_area=SCOPE,provider_version=version)
         O.bundle()
         st.update(stage='split', receipt_version=2, started=time.strftime('%Y-%m-%d %H:%M'))
         # Oct 19, 2026 (Betsy OK'd): the standard way to build a state, fixed when the build starts so a build in flight keeps
@@ -686,7 +709,7 @@ def main():
             role = f'split-{i + 1}'
             left = [t for t in job if t not in done]
             finished = not left or (st['launches'].get(role, 0) >= 3 and not O.alive(role))
-            ensure(st, role, SIZE, RUN_SPLIT, dict(SCOPE=SCOPE, TABLES=','.join(job), MEM='24GB', THREADS='8', WORK='/d'), finished)
+            ensure(st, role, SIZE, RUN_SPLIT, split_environment(st, job), finished)
             busy += not finished
         if 'back_jobs' not in st:   # Oct 13: 530 GB on 4 machines is slow; a second machine per list works from the small end
             st['back_jobs'] = [list(reversed(j[1:])) for j in st['split_jobs'] if len(j) > 2]
@@ -694,7 +717,7 @@ def main():
             role = f'split-{i + 1}b'
             left = [t for t in job if t not in done]
             finished = not left or (st['launches'].get(role, 0) >= 3 and not O.alive(role))
-            ensure(st, role, SIZE, RUN_SPLIT, dict(SCOPE=SCOPE, TABLES=','.join(job), MEM='24GB', THREADS='8', WORK='/d'), finished)
+            ensure(st, role, SIZE, RUN_SPLIT, split_environment(st, job), finished)
             busy += not finished
         log(len(todo), 'of', len(sz), SCOPE, 'tables left to split')
         if not busy and todo and st.get('receipt_version') == 2:
@@ -703,7 +726,7 @@ def main():
             return putj(SP + 'state.json', st)
         if not busy:
             st['split_failed'] = todo
-            st['providers'] = state_npis()
+            st['providers'] = state_npis(st.get('provider_version'))
             only_ = update_tables()   # update mode: size the machines by the new tables only
             st['machines'] = {s: min(MAX_PER_STATE, max(1, -(-sum(v for t, v in sizes(f'data/{SCOPE}/state/{s}/rates/').items() if (only_ is None or t in only_) and not page_skip(t)) // int(GB_PER_MACHINE * 1e9))))
                               for s in STATES.values()}
@@ -742,6 +765,8 @@ def main():
                 env.update({**W, **WBIG.get(slug, {})})   # per-state settings win (STALL_MIN, SPLIT, workers)
                 env['LABEL_TABLES_KEY'] = label_tables(st)
                 fr_ = base_rules(st, slug) if UPDATE else st.get('fieldrules')
+                trace = st.get('base_network_trace', {}).get(slug, False) if UPDATE else st.get('network_trace') == '1'
+                if trace: env['NETWORK_TRACE'] = '1'
                 if fr_: env['FIELDRULES'] = fr_ if isinstance(fr_, str) else '1'
                 if common_first() and not UPDATE:   # Oct 18: common codes first (priority list + DRGs, the rest listed as coming)
                     env.update(PHASE='1', PRIORITY_KEY=f'site/priority/{CODE_OF[slug]}.json')

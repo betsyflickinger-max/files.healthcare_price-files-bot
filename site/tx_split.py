@@ -65,10 +65,36 @@ def check_inputs(table, expected):
 
 
 allt = [k.rsplit('/', 1)[1][:-8] for k, _ in sorted(ls(RIN), key=lambda x: -x[1]) if k.endswith('.parquet')]
-tables = allt if E.get('ALL') else [t for t in E['TABLES'].split(',') if t]
+if 'SCOPE_BATCH' in E:
+    import scope_versions
+    if any(E.get(k) for k in ('TABLES','SCOPE_PINS','ALL')):
+        raise RuntimeError('Conflicting assignments')
+    tables, pins = scope_versions.unpack(E['SCOPE_BATCH'])
+else:
+    tables = allt if E.get('ALL') else [t for t in E['TABLES'].split(',') if t]
+    pins=None
+    if 'SCOPE_PINS' in E:
+        values=json.loads(E['SCOPE_PINS'])
+        if len(values)!=len(tables): raise RuntimeError('Missing provider assignment')
+        pins=dict(zip(tables,values))
+loaded=scope_key
 for t in tables:
     try:
+        if pins is not None:
+            import scope_versions
+            parts=[receipts.head(s3,B,prefix+t+'.parquet') for prefix in (RIN,MIN)]
+            scope_key,digest=scope_versions.resolve(s3,B,SC,parts,True)
+            scope_id=receipts.head(s3,B,scope_key)
+            if receipts.fingerprint(parts+[scope_id])!=pins[t]:
+                raise RuntimeError('Changed generation')
+            if scope_key!=loaded:
+                s3.download_file(B,scope_key,f'{W}/npis.parquet')
+                if digest:
+                    scope_versions.verify(f'{W}/npis.parquet',digest)
+                loaded=scope_key
         inputs = sources(t)
+        if pins is not None and receipts.fingerprint(inputs)!=pins[t]:
+            raise RuntimeError('Changed generation')
     except ClientError as exc:
         if exc.response['Error']['Code'] not in ('NoSuchKey', '404', 'NotFound'):
             raise

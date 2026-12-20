@@ -54,11 +54,11 @@ BIG = TransferConfig(multipart_threshold=64 << 20, multipart_chunksize=256 << 20
 B = E["R2_BUCKET"]
 
 
-def put(path, key, tries=3):
+def put(path, key, tries=3, metadata=None):
     """Upload a local file; on failure wait and start the whole upload again (a failed multipart upload can't resume)."""
     for i in range(tries):
         try:
-            s3.upload_file(str(path), B, key, Config=BIG)
+            s3.upload_file(str(path), B, key, Config=BIG, **({"ExtraArgs":{"Metadata":metadata}} if metadata else {}))
             return
         except Exception as e:
             if i == tries - 1:
@@ -171,7 +171,8 @@ def one(job, shared=None, done=None):
     for sub in ("rates", "membership", "codes", "ends"):
         (DATA / sub / f"{new}.parquet").unlink(missing_ok=True)
     p = subprocess.run([sys.executable, str(PIPE / "06f_full_extract.py"), src, "--network", label,
-                        "--scope", str(SCOPE_FILE)] + extra, cwd=PIPE, capture_output=True, text=True)
+                        "--scope", str(SCOPE_FILE)] + extra, cwd=PIPE, capture_output=True, text=True,
+                       env=dict(os.environ,NETWORK_TRACE=job.get("network_trace","0")))
     if src != url:
         Path(src).unlink(missing_ok=True)
     res["file_last_updated_on"] = header_date(p.stdout)   # publish() prefers the date saved in the tables
@@ -205,8 +206,12 @@ def publish(job, out, new, res, rates, memb, extra_files, census_file, t0):
     meta = con.execute(f"select any_value(reporting_entity_name), any_value(last_updated_on) from '{memb}'").fetchone()
     # Dec 6, 2026: a file with no rows for this area has empty tables, so no date in them: keep the reader's (header_date)
     res["reporting_entity_name"], res["file_last_updated_on"] = meta[0] or "", meta[1] or res.get("file_last_updated_on", "")
-    put(rates, f"{out}rates/{new}.parquet")
-    put(memb, f"{out}membership/{new}.parquet")
+    opts = {}
+    if job.get("scope_sha256"):
+        import uuid
+        opts["metadata"] = {"scope-sha256": job["scope_sha256"], "collection-id": uuid.uuid4().hex}
+    put(rates, f"{out}rates/{new}.parquet", **opts)
+    put(memb, f"{out}membership/{new}.parquet", **opts)
     rates.unlink(); memb.unlink()
     for sub in ("codes", "ends"):   # code descriptions once per code; per-provider contract end dates
         f = extra_files.get(sub)
@@ -566,7 +571,7 @@ def queue_main():
                     break
                 if (jid2 != job["id"] and jid2 not in cl2 and j2.get("kind", "insurer") == "insurer"
                         and j2.get("fields_only") != "1" and fleet.link_key(j2["url"]) == base
-                        and j2["scope"] != job["scope"] and j2["scope"] not in held
+                        and j2.get("network_trace") == job.get("network_trace") and j2["scope"] != job["scope"] and j2["scope"] not in held
                         and j2["scope"] not in {x["scope"] for x in sibs} and j2.get("mem", 8) <= who["mem"]
                         and fleet.claim(s3, B, jid2, who)):
                     sibs.append(j2)
@@ -607,12 +612,24 @@ def queue_main():
                     if have_scope.get(j["scope"]) != j["scope_key"]:
                         s3.download_file(B, j["scope_key"], str(DATA / f"scope_{j['scope']}.parquet"))
                         have_scope[j["scope"]] = j["scope_key"]
+                    if j.get("scope_sha256") or j["scope_key"].startswith("data/scope/versions/"):
+                        import hashlib
+                        digest = j["scope_sha256"]
+                        if j["scope_key"] != f"data/scope/versions/{j['scope']}/{digest}.parquet":
+                            raise RuntimeError("Unexpected scope key")
+                        h = hashlib.sha256()
+                        with open(DATA / f"scope_{j['scope']}.parquet", "rb") as src:
+                            for chunk in iter(lambda:src.read(1<<20),b""):
+                                h.update(chunk)
+                        if h.hexdigest() != digest:
+                            have_scope.pop(j["scope"],None)
+                            raise RuntimeError("Provider list checksum mismatch")
                 OUT = job["out_prefix"]
                 SCOPE_FILE = DATA / f"scope_{job['scope']}.parquet"
                 if sibs:
                     SCOPE_FILE = DATA / "scope_shared.parquet"
                     files = ", ".join(f"'{DATA / ('scope_' + j['scope'] + '.parquet')}'" for j in mine)
-                    duckdb.execute(f"copy (select distinct cast(npi as varchar) as npi from read_parquet([{files}])) "
+                    duckdb.execute(f"copy (select distinct cast(npi as varchar) as npi from read_parquet([{files}],union_by_name=true)) "
                                    f"to '{SCOPE_FILE}' (format parquet)")
                     res = one(job, [(j, DATA / f"scope_{j['scope']}.parquet", j["out_prefix"]) for j in mine], area_done)
                     if isinstance(res, dict) and "slot" in res:   # the read itself failed

@@ -125,6 +125,11 @@ if BENV: files = [tuple(x) for x in BENV['files']]
 log('stage A', len(files), 'files', round(sum(s for _, s in files) / 1e9, 1), 'GB')
 WK = E.get('WK', 'work/every/2026-10-08/')
 AC = E.get('ACACHE', WK + 'A/')   # stage A results, shared across monthly builds
+TRACE = (BENV.get('env', {}) if BENV is not None else E).get('NETWORK_TRACE') == '1'
+if TRACE:
+    import network_attribution
+    AC = AC.rstrip('/') + '-reference-v1/'
+    NET = 'network_name'
 # Oct 18, 2026: tables named by their file label (one network per file): every table with NETS_FROM_LABEL=1, or the
 # tables listed in LABEL_TABLES_KEY (an R2 JSON list of table names: the catalog networks, e.g. Anthem's and Blue Cross's
 # employer networks, whose membership files list each provider's products and so split one network into many entries)
@@ -237,10 +242,11 @@ for ii, (key, size) in enumerate(files):
                 except Exception as e_:
                     mj = False
                     if '404' in str(e_) or 'NoSuchKey' in str(e_) or 'Not Found' in str(e_): mmark.touch()   # remember only a real 'no membership file'
+                    elif TRACE: raise
             # Oct 18, 2026: NETS_FROM_LABEL=1 (update builds of catalog networks, e.g. Anthem's employer networks): one
             # network per file, named by its label. The membership file lists each provider's Anthem products ("Blue
             # Connection | Blue Preferred HMO | Pathway"), which split one employer network into ~200 picker entries.
-            if by_label(key): mj = False
+            if by_label(key) and not TRACE: mj = False
             got = True
         pf = f"hash(npi) % {K} = {p}" if K > 1 else "true"
         mem = f"(select npi, tin, any_value(network_name) network_name from read_parquet('{locm}') where {pf} group by all)" if mj else "(select null::varchar npi, null::varchar tin, null::varchar network_name where false)"
@@ -259,6 +265,11 @@ for ii, (key, size) in enumerate(files):
         # FIELDRULES=1 is set by the orchestrators for builds that START after this change (build_defaults.json
         # "fieldrules"), so a build already under way keeps one set of rules on all its machines and lookup lists.
         cols_ = {x_[0] for x_ in con.execute(f"describe select * from read_parquet('{loc}')").fetchall()}
+        attribution = 'coalesce(m.network_name, r.file_label)'
+        if TRACE:
+            if mj:
+                mem = network_attribution.membership(locm,pf)
+            attribution = network_attribution.network(cols_)
         cq = lambda n_: f"coalesce(cast(r.{n_} as varchar), '')" if n_ in cols_ else "''"
         KEEP_ = ''   # Nov 4 (later): nothing left out any more (was: expired, capitation and bundle rows)
         AR_ = f"lower({cq('negotiation_arrangement')})"
@@ -278,7 +289,7 @@ for ii, (key, size) in enumerate(files):
                f" then 'facility setting' else coalesce(setting,'') end")
         if not FR: KEEP_, NT_, ST_ = '', 'lower(negotiated_type)', "coalesce(setting,'')"
         con.execute(f"""create or replace temp view r0 as
-          select r.*, {NT_} nt_, {ST_} st_, coalesce(m.network_name, r.file_label) network_name from (select * from read_parquet('{loc}') where {pf}) r left join {mem} m using (npi, tin)
+          select r.*, {NT_} nt_, {ST_} st_, {attribution} network_name from (select * from read_parquet('{loc}') where {pf}) r left join {mem} m using (npi, tin)
           where (billing_code_type ilike 'cpt%' or billing_code_type ilike 'hcpcs%' or billing_code_type ilike 'ms-drg%' or billing_code_type ilike 'drg%')
             and lower(negotiated_type) in ('negotiated','fee schedule','derived','percentage') and try_cast(negotiated_rate as double) >= 0{KEEP_}""")
         # Nov 9, 2026 (audit packet P003): UnitedHealthcare/UMR stamp each file with the NEXT month (the 2026-10-01 file says
@@ -291,8 +302,12 @@ for ii, (key, size) in enumerate(files):
           case when billing_class ilike 'inst%' then 0 else 1 end fee, case when negotiated_type ilike 'percent%' then 1 else 0 end t,
           round(try_cast(negotiated_rate as double), 2) v, coalesce(billing_code_modifier,'') modi, st_ st,
           nt_ nt, {DT_} dt, source_url url from r0""")
-        con.execute(f"""create or replace temp view r2 as select * from r1
+        target = "candidate_rates" if TRACE else "r2"
+        con.execute(f"""create or replace temp view {target} as select * from r1
           where (ctype <> 'MS-DRG' and regexp_matches(code, '^[0-9A-Z][0-9]{{3}}[0-9A-Z]$')) or (ctype = 'MS-DRG' and regexp_matches(code, '^[0-9]{{1,3}}$'))""")
+        if TRACE:
+            held = network_attribution.hold_unverified(con)
+            log('stage A', tag, 'held for unresolved network', held)
         sd = D / f'stage/src={tag}'
         shutil.rmtree(sd, ignore_errors=True)
         con.execute(f"copy (select ins, net, code, ctype, name, npi, tin, fee, t, v, modi, st, nt, dt, url, hash(code) % {NB} bucket from r2) to '{sd}' (format parquet, compression zstd, partition_by (bucket), overwrite_or_ignore)")
@@ -1006,7 +1021,7 @@ embed = {'codes': codes, 'fac': ptab, 'nets': nets, 'dates': dates, 'urls': urls
 if COMING: embed['coming'] = COMING
 # Oct 18, 2026: what a later run needs to add codes to this build (site/request_codes.py; the background fill): the exact
 # insurer tables and settings, so its files fit this embed.json's lookup lists. Written before embed.json.
-KEEP = ('RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
+KEEP = ('NETWORK_TRACE', 'RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
         'PRACTICE', 'SLICE_ROWS', 'FIELDRULES')   # Oct 22: requested codes are built the same way (practice view); Nov 4: same price-field rules
 s3.put_object(Bucket=B, Key=TOUT + 'build_env.json', Body=json.dumps(dict(
     made=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), wk=WK, fp=FP, files=[list(f_) for f_ in files],

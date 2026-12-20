@@ -24,6 +24,63 @@ import (
 	gzip "github.com/klauspost/compress/gzip"
 )
 
+// Only populated during startup. A duplicated definition with different
+// network labels can never provide a unique network for the same reference.
+var traceEnabled = os.Getenv("NETWORK_TRACE") == "1"
+var labels = map[string][]string{}
+
+func remember(id, raw string) {
+	var names []string
+	if json.Unmarshal([]byte(raw), &names) != nil {
+		names = nil
+	}
+	if old, ok := labels[id]; ok {
+		if len(old) != len(names) {
+			labels[id] = nil
+			return
+		}
+		for i := range old {
+			if old[i] != names[i] {
+				labels[id] = nil
+				return
+			}
+		}
+		return
+	}
+	labels[strings.Clone(id)] = names
+}
+
+func cleanNetwork(raw string) string {
+	name := strings.TrimSpace(raw)
+	if strings.Contains(name, "|") {
+		return ""
+	}
+	switch strings.ToUpper(name) {
+	case "OUT OF NETWORK", "OON", "OUT-OF-NETWORK":
+		return ""
+	}
+	return name
+}
+
+func evidence(refs map[string][]string) (string, string) {
+	raw, err := json.Marshal(refs)
+	if err != nil {
+		panic(err)
+	}
+	selected := ""
+	for id, names := range refs {
+		if id == "" || len(names) != 1 {
+			return string(raw), ""
+		}
+		name := cleanNetwork(names[0])
+		if name == "" || (selected != "" && name != selected) {
+			return string(raw), ""
+		}
+		selected = name
+	}
+	return string(raw), selected
+}
+
 type flexStr string
 
 func (f *flexStr) UnmarshalJSON(b []byte) error {
@@ -128,6 +185,12 @@ func main() {
 		if len(p) < 4 {
 			return
 		}
+		if traceEnabled {
+			if len(p) != 5 {
+				panic("reference network map missing")
+			}
+			remember(p[0], p[4])
+		}
 		w := who{p[1], p[2], p[3]}
 		i, ok := whoIdx[w]
 		if !ok {
@@ -189,9 +252,13 @@ func main() {
 	if *fieldsOnly {
 		cw.Write(fieldsHeader)
 	} else {
-		cw.Write([]string{"billing_code_type", "billing_code", "name", "negotiation_arrangement", "npi", "tin", "tin_type",
+		header := []string{"billing_code_type", "billing_code", "name", "negotiation_arrangement", "npi", "tin", "tin_type",
 			"negotiated_type", "negotiated_rate", "billing_class", "setting", "service_code", "billing_code_modifier", "expiration_date",
-			"billing_code_type_version", "description", "additional_information", "bundled_codes", "covered_services"})
+			"billing_code_type_version", "description", "additional_information", "bundled_codes", "covered_services"}
+		if traceEnabled {
+			header = append(header, "price_reference_map", "price_network")
+		}
+		cw.Write(header)
 	}
 
 	excluded := loadExclusions(os.Getenv("MRF_EXCLUSIONS"))
@@ -348,8 +415,33 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 		if len(nr.Prices) == 0 {
 			c.NoPrice++
 		}
-		seen := map[who]bool{}
+		// Most providers have just one matching reference. Keep its ID in
+		// order beside ws, allocating a reference map only for exceptions.
+		tracing := traceEnabled && !fieldsOnly
+		seen := map[who]int{}
 		var ws []who
+		var first []string
+		var multiple map[int]map[string][]string
+		record := func(w who, id string) {
+			if pos, ok := seen[w]; ok {
+				if !tracing || first[pos] == id {
+					return
+				}
+				if multiple == nil {
+					multiple = make(map[int]map[string][]string)
+				}
+				if multiple[pos] == nil {
+					multiple[pos] = map[string][]string{first[pos]: labels[first[pos]]}
+				}
+				multiple[pos][id] = labels[id]
+				return
+			}
+			seen[w] = len(ws)
+			ws = append(ws, w)
+			if tracing {
+				first = append(first, id)
+			}
+		}
 		for _, ref := range nr.Refs {
 			selected := refs[string(ref)]
 			if len(selected) == 0 {
@@ -357,10 +449,7 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 			}
 			for _, wi := range selected {
 				w := whos[wi]
-				if !seen[w] {
-					seen[w] = true
-					ws = append(ws, w)
-				}
+				record(w, string(ref))
 			}
 		}
 		for _, g := range nr.Groups {
@@ -370,10 +459,7 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 					cause |= outside
 				} else {
 					w := who{string(n), strings.ReplaceAll(string(g.TIN.Value), "-", ""), g.TIN.Type}
-					if !seen[w] {
-						seen[w] = true
-						ws = append(ws, w)
-					}
+					record(w, "")
 				}
 			}
 		}
@@ -422,10 +508,33 @@ func process(b []byte, refs map[string][]uint32, whos []who, npis map[string]boo
 			if v, err := strconv.ParseFloat(rate, 64); err == nil {
 				rate = strconv.FormatFloat(v, 'f', -1, 64)
 			}
-			for _, w := range ws {
-				out = append(out, []string{it.CodeType, string(it.Code), it.Name, it.Arrangement, w.npi, w.tin, w.ttype,
+			for i, w := range ws {
+				row := []string{it.CodeType, string(it.Code), it.Name, it.Arrangement, w.npi, w.tin, w.ttype,
 					p.Type, rate, p.Class, p.Setting, strings.Join(p.ServiceCode, ","), strings.Join(mods, ","), p.Expiration,
-					it.Version, it.Description, p.Additional, bundled, covered})
+					it.Version, it.Description, p.Additional, bundled, covered}
+				if tracing {
+					var m, n string
+					if refs := multiple[i]; refs != nil {
+						m, n = evidence(refs)
+					} else {
+						id := first[i]
+						rawID, err := json.Marshal(id)
+						if err != nil {
+							panic(err)
+						}
+						names := labels[id]
+						raw, err := json.Marshal(names)
+						if err != nil {
+							panic(err)
+						}
+						m = "{" + string(rawID) + ":" + string(raw) + "}"
+						if id != "" && len(names) == 1 {
+							n = cleanNetwork(names[0])
+						}
+					}
+					row = append(row, m, n)
+				}
+				out = append(out, row)
 				if len(out) >= 50000 {
 					emit(out)
 					out = nil

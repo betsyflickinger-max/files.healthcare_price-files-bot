@@ -166,7 +166,7 @@ def test_inflight_split_keeps_existing_plan(module, monkeypatch):
     import ast
     path = Path(checks.__file__).with_name(module + '.py')
     tree = ast.parse(path.read_text())
-    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'main']
+    tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('main', 'split_environment')]
     state = dict(stage='split', launches={}, split_jobs=[['x']], back_jobs=[])
     monkeypatch.setattr(checks, 'inspect', Mock(side_effect=AssertionError))
     env = dict(E={'FORCE': '1', 'FORCE_TX': '1'}, EARLY=False, MONTH='2030-01',
