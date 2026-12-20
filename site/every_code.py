@@ -98,7 +98,7 @@ SHORT = """case """ + blues.SQL_SHORT + """
  when reporting_entity_name ilike '%molina%' then 'Molina' when reporting_entity_name ilike '%wellpoint%' or reporting_entity_name ilike '%elevance%' or reporting_entity_name ilike '%anthem%' or source_file ilike 'TX_JBLX%' then 'Wellpoint'
  else reporting_entity_name end"""
 NET = """case when reporting_entity_name ilike '%aetna%' then replace(replace(file_label, 'Aetna ', ''), 'Health Inc. - Texas ', '')
- when reporting_entity_name ilike '%centene%' then replace(file_label, 'Ambetter ', '') when reporting_entity_name ilike '%molina%' then 'Marketplace (Texas)'
+ when reporting_entity_name ilike '%centene%' then replace(file_label, 'Ambetter ', '') when reporting_entity_name ilike '%molina%' then 'Network unverified'
  when reporting_entity_name ilike '%oscar%' then replace(network_name, 'Individual Texas ', 'Individual ')
  when network_name = 'IFP TEXAS CONNECT' then 'IFP Texas Connect (marketplace)'
  when network_name = 'NATIONAL OAP' then 'Open Access Plus' when network_name = 'PATHWELL OAP' then 'Pathwell OAP'
@@ -303,7 +303,12 @@ for ii, (key, size) in enumerate(files):
           round(try_cast(negotiated_rate as double), 2) v, coalesce(billing_code_modifier,'') modi, st_ st,
           nt_ nt, {DT_} dt, source_url url from r0""")
         target = "candidate_rates" if TRACE else "r2"
-        con.execute(f"""create or replace temp view {target} as select * from r1
+        # The untraced cache uses a historical slot shared with existing files,
+        # updates and requested codes. Its spelling is not product evidence.
+        # Keep the slot stable on disk. network_labels handles the page display.
+        projection = "*" if TRACE else """* replace (case when ins='Molina' and net='Network unverified'
+            then 'Marketplace (Texas)' else net end as net)"""
+        con.execute(f"""create or replace temp view {target} as select {projection} from r1
           where (ctype <> 'MS-DRG' and regexp_matches(code, '^[0-9A-Z][0-9]{{3}}[0-9A-Z]$')) or (ctype = 'MS-DRG' and regexp_matches(code, '^[0-9]{{1,3}}$'))""")
         if TRACE:
             held = network_attribution.hold_unverified(con)
