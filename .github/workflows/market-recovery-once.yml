@@ -1,0 +1,508 @@
+name: Restore verified December markets
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/market-recovery-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: market-recovery-once
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install boto3==1.39.10
+      - name: Restore verified December markets
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          R2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '3'
+        shell: python
+        run: |
+          """One release from saved, previously audited assets. No compute or queue APIs."""
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import subprocess
+          import sys
+          import tarfile
+          import threading
+          import time
+          import urllib.request
+          from concurrent.futures import ThreadPoolExecutor
+          from botocore.exceptions import ClientError
+
+          sys.path[:0] = ['site', 'bot']
+          import deploy_lock as lock
+          import network_labels
+          import page_slim
+          import pages_spill
+          import prev_month
+          import publication_ledger
+          import site_r2
+
+          TARGETS = {
+           "alaska": [
+            "2026-12-07",
+            "alaska",
+            "stc3"
+           ],
+           "ann-arbor-washtenaw": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "arizona": [
+            "2026-12-06",
+            "arizona",
+            "staz"
+           ],
+           "arkansas": [
+            "2026-12-06",
+            "arkansas",
+            "star"
+           ],
+           "central-eastern-pennsylvania": [
+            "2026-12-08",
+            "pennsylvania",
+            "stc2"
+           ],
+           "delaware": [
+            "2026-12-08",
+            "delaware",
+            "stc2"
+           ],
+           "detroit-wayne-county": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "iowa": [
+            "2026-12-06",
+            "iowa",
+            "stc1"
+           ],
+           "kansas": [
+            "2026-12-06",
+            "kansas",
+            "stc1"
+           ],
+           "louisiana": [
+            "2026-12-09",
+            "louisiana",
+            "stla"
+           ],
+           "macomb-county": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "maine": [
+            "2026-12-08",
+            "maine",
+            "stc2"
+           ],
+           "maryland": [
+            "2026-12-11",
+            "maryland",
+            "stb1"
+           ],
+           "massachusetts": [
+            "2026-12-08",
+            "massachusetts",
+            "stc2"
+           ],
+           "mid-northern-michigan": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "minnesota": [
+            "2026-12-06",
+            "minnesota",
+            "stc1"
+           ],
+           "montana": [
+            "2026-12-11",
+            "montana",
+            "stb1"
+           ],
+           "nebraska": [
+            "2026-12-06",
+            "nebraska",
+            "stc1"
+           ],
+           "new-hampshire": [
+            "2026-12-08",
+            "new-hampshire",
+            "stc2"
+           ],
+           "new-jersey": [
+            "2026-12-08",
+            "new-jersey",
+            "stc2"
+           ],
+           "new-mexico": [
+            "2026-12-11",
+            "new-mexico",
+            "stb1"
+           ],
+           "north-dakota": [
+            "2026-12-06",
+            "north-dakota",
+            "stc1"
+           ],
+           "oakland-county": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "pennsylvania": [
+            "2026-12-08",
+            "pennsylvania",
+            "stc2"
+           ],
+           "philadelphia-area": [
+            "2026-12-08",
+            "pennsylvania",
+            "stc2"
+           ],
+           "rhode-island": [
+            "2026-12-08",
+            "rhode-island",
+            "stc2"
+           ],
+           "south-carolina": [
+            "2026-12-08",
+            "south-carolina",
+            "stc2"
+           ],
+           "south-dakota": [
+            "2026-12-06",
+            "south-dakota",
+            "stc1"
+           ],
+           "vermont": [
+            "2026-12-08",
+            "vermont",
+            "stc2"
+           ],
+           "west-michigan": [
+            "2026-12-06",
+            "michigan",
+            "stc1"
+           ],
+           "west-virginia": [
+            "2026-12-08",
+            "west-virginia",
+            "stc2"
+           ],
+           "western-pennsylvania": [
+            "2026-12-08",
+            "pennsylvania",
+            "stc2"
+           ]
+          }
+          BASE = '03b7511e339d46073bf443ffd83c6e86f6a14389e84d4a0c6bc519751f19efaa'
+          OLD = '8188b194-7ff4-4892-822a-a7ce75e900e8'
+          PIN = '9820608d611f2ffd802c6994085a1e34ec71a4d79e6e8336be9d9daebcce5b23'
+          KEY = 'site/deploy/current.tgz'
+          PROJECT = 'upfront-dfw-preview'
+          MAX_BYTES = 70_000_000_000
+          MAX_KEYS = 130_000
+          guard = threading.Lock()
+          spent = 0
+
+
+          def require(test, reason='Release guard failed'):
+              if not test:
+                  raise RuntimeError(reason)
+
+
+          def charge(n):
+              global spent
+              with guard:
+                  require(0 <= n <= MAX_BYTES - spent, 'Transfer bound')
+                  spent += n
+
+
+          def sha(data):
+              return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+          def digest(path):
+              with open(path, 'rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+          def fetch(store, key, limit, meta=None):
+              c, b = store
+              h = meta or c.head_object(Bucket=b, Key=key)
+              size, etag = h['ContentLength'], h['ETag']
+              require(0 < size <= limit)
+              charge(size)
+              obj = c.get_object(Bucket=b, Key=key, IfMatch=etag)
+              try:
+                  data = obj['Body'].read()
+              finally:
+                  obj['Body'].close()
+              require(len(data) == size and obj['ETag'] == etag)
+              return data
+
+
+          def inventory(store, prefix):
+              c, b = store
+              items = {}
+              for page in c.get_paginator('list_objects_v2').paginate(Bucket=b, Prefix=prefix):
+                  for item in page.get('Contents', []):
+                      name = item['Key'][len(prefix):]
+                      require(re.fullmatch(r'[a-zA-Z0-9.-]{1,12}\.txt', name), 'Unexpected file name')
+                      require(name not in items and len(items) < MAX_KEYS)
+                      items[name] = [item['Size'], item['ETag']]
+              return items
+
+
+          def missing(prefix, src, dst):
+              require(src and all(src.get(k) == v for k, v in dst.items()), 'Destination conflict')
+              return [(prefix + k, n, tag) for k, (n, tag) in src.items() if k not in dst]
+
+
+          def copy_one(source, target, item):
+              key, size, tag = item
+              data = fetch(source, key, 32_000_000, {'ContentLength':size,'ETag':tag})
+              md5 = hashlib.md5(data, usedforsecurity=False).hexdigest()
+              require(tag.strip('"') == md5, 'Source checksum')
+              c, b = target
+              result = c.put_object(Bucket=b, Key=key, Body=data, IfNoneMatch='*',
+                                    ContentType='text/plain; charset=utf-8')
+              require(result['ETag'] == tag, 'Copy checksum')
+
+
+          def copy_all(source, target, todo, original):
+              require(len(todo) <= MAX_KEYS and len({k for k,n,t in todo}) == len(todo))
+              size = sum(n for k,n,t in todo)
+              require(size + spent + 1_500_000_000 <= MAX_BYTES)
+              print('Ready',len(todo),size,flush=True)
+              with ThreadPoolExecutor(16) as pool:
+                  for start in range(0,len(todo),500):
+                      if start % 5000 == 0:
+                          require(source[0].head_object(Bucket=source[1],Key=KEY)['ETag'] == original)
+                          print('Copied',start,flush=True)
+                      jobs = [pool.submit(copy_one,source,target,item) for item in todo[start:start+500]]
+                      try:
+                          for f in jobs:
+                              f.result()
+                      except Exception:
+                          for f in jobs:
+                              f.cancel()
+                          raise
+
+
+          def replace_route(path, old, new):
+              code = path.read_text()
+              marker = 'const PREFIX = ' + json.dumps(old) + ';'
+              require(old and old != new and code.count(marker) == 1, 'Route drift')
+              path.write_text(code.replace(marker, 'const PREFIX = ' + json.dumps(new) + ';'))
+              require(prev_month.prefix_in(str(path)) == new)
+
+
+          def stage(root, source, target):
+              changed, todo, pins, lists = {}, [], {}, {}
+              for a,(date,parent,scope) in TARGETS.items():
+                  require(re.fullmatch('[a-z0-9-]+',a))
+                  base = 'site/every-st/' + a + '/2026-12/'
+                  archive = 'site/deploy/cities/' + a + '/'
+                  gate = json.loads(fetch(source, 'audit/gate/'+date+'/'+a+'.json', 2_000_000))
+                  refs = gate['prefixes']
+                  require(gate['area']==a and gate['date']==date and gate['critical']=={} and gate['checked'], 'Audit drift')
+                  require(refs['t']==base+'t/' and re.fullmatch('site/every-st/'+a+'/2026-1[12]/hosp/r[0-9-]+/h/',refs['h']))
+                  old_page, old_t, old_h = prev_month.outgoing(str(root),a)
+                  require(old_t=='site/every-st/'+a+'/2026-11/' and old_h and old_h != refs['h'], 'Unexpected live edition')
+                  path = Path(old_page)
+                  h = source[0].head_object(Bucket=source[1],Key=archive+'price-finder.html')
+                  raw = fetch(source, archive+'price-finder.html',25*1024**2,h).decode()
+                  d = page_slim.split(raw)[1]
+                  ids = json.loads(fetch(source,base+'npis.json',16_000_000))
+                  require(len(ids)==len(d['fac']) and len(ids)>0, 'Provider index')
+                  full = ids if a==parent else json.loads(fetch(source,'site/every-st/'+parent+'/2026-12/npis.json',32_000_000))
+                  fp = hashlib.sha1(json.dumps([d['nets'],d['dates'],d['urls'],full,d['labs']]).encode(),usedforsecurity=False).hexdigest()[:16]
+                  result = network_labels.correct(raw)
+                  require(page_slim.split(result)[1]==d and len(result.encode())<25*1024**2, 'Page drift')
+                  path.write_bytes(result.encode())
+                  geo = fetch(source, base+'geo.json',25*1024**2)
+                  points = json.loads(geo)
+                  require(points['build']==base and len(points['p'])==len(ids),'Map drift')
+                  (path.parent/'pf/g/geo.json').write_bytes(geo)
+                  basemap = fetch(source,archive+'basemap.json',25*1024**2)
+                  require(json.loads(basemap)['bbox'])
+                  (path.parent/'basemap.json').write_bytes(basemap)
+                  for kind,old,new in [('t',old_t,base),('h',old_h,refs['h'])]:
+                      route = root/'functions'/a/'price-finder/pf'/kind/'[code].js'
+                      replace_route(route,old,new)
+                      prefix = refs[kind]
+                      src = inventory(source,prefix)
+                      lists[prefix] = src
+                      if kind=='t':
+                          require(all(code+'.txt' in src for code,v in d['codes'].items() if v.get('n') and not v.get('p')), 'Missing code')
+                          pins[a]=[h['ETag'],refs,fp,sha(src)]
+                      todo.extend(missing(prefix,src,inventory(target,prefix)))
+                  publication_ledger.stage(source[0],source[1],a,refs['t'],Path('observations')/a,ids,{})
+                  changed[path.relative_to(root).as_posix()] = digest(path)
+              require(len(changed)==32 and sha(pins)==PIN, 'Pinned market set')
+              print('Prepared',len(changed),sha(changed),flush=True)
+              return changed, todo, lists
+
+
+          def verify(source,target,lists):
+              for prefix, expected in lists.items():
+                  require(inventory(source,prefix)==expected==inventory(target,prefix),'Source or destination changed')
+              print('Verified',sum(map(len,lists.values())),flush=True)
+
+
+          env = dict(os.environ)
+          for key in ('CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID'):
+              env[key] = site_r2.g(key)
+          project = PROJECT
+
+
+          def cloud(path='', method='GET'):
+              url = 'https://api.cloudflare.com/client/v4/accounts/' + env['CLOUDFLARE_ACCOUNT_ID']
+              req = urllib.request.Request(url + '/pages/projects/' + project + path, method=method,
+                                           headers={'Authorization':'Bearer ' + env['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req, timeout=30) as f:
+                  return json.load(f)['result']
+
+
+          def current():
+              return cloud()['canonical_deployment']['id']
+
+
+          def view(root, dest, files):
+              # Keep the previous spill boundary exactly. No writes to shared rate or procedure objects.
+              require((root/'functions/costs/[[path]].js').is_file())
+              shutil.copytree(root/'functions', dest/'functions')
+              count = 0
+              for p in (root/'site').rglob('*'):
+                  if p.is_file() and not pages_spill.PAGE.match(p.relative_to(root/'site').as_posix()):
+                      target = dest / p.relative_to(root)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      os.link(p, target)
+                      count += 1
+              require(0 < count < 20000 and all((dest/k).is_file() for k in files))
+
+
+
+          def main():
+              require(site_r2.g('STORAGE_ENDPOINT').endswith('.backblazeb2.com'))
+              source, target = site_r2.src(), site_r2.dst()
+              s,b = source
+              target[0].head_object(Bucket=target[1],Key='site/deploy/MOVED.txt')
+              initial = s.head_object(Bucket=b,Key=KEY)
+              require(initial['Metadata']['release-sha256']==BASE and initial['ContentLength']<800_000_000)
+              original = initial['ETag']
+              def etag():
+                  return s.head_object(Bucket=b, Key=KEY)['ETag']
+              def idle():
+                  require(current() == OLD and etag() == original)
+                  require(all(d['latest_stage']['status'] in ('success','failure','canceled','skipped')
+                              for d in cloud('/deployments?env=production&per_page=5')))
+              original = etag()
+              idle()
+              root = Path('bundle')
+
+              charge(initial['ContentLength'])
+              s.download_file(b,KEY,'old.tgz')
+              require(digest('old.tgz')==BASE)
+              with tarfile.open('old.tgz') as t:
+                  t.extractall(root,filter='data')
+              changed, todo, lists = stage(root,source,target)
+              view(root,Path('publish'),changed)
+              with tarfile.open('new.tgz','w:gz',compresslevel=4) as t:
+                  for p in sorted(root.iterdir()):
+                      t.add(p,arcname='./'+p.name)
+              new_sha = digest('new.tgz')
+              charge(Path('new.tgz').stat().st_size)
+              idle()
+              copy_all(source,target,todo,original)
+              verify(source,target,lists)
+              idle()
+              # The outgoing full archive is immutable, including previous routes and maps.
+              backup = 'site/deploy/recovery/'+BASE+'/before.tgz'
+              charge(initial['ContentLength'])
+              s.upload_file('old.tgz',b,backup,ExtraArgs={'Metadata':{'release-sha256':BASE}})
+              saved = s.head_object(Bucket=b,Key=backup)
+              require(saved['ContentLength']==initial['ContentLength'] and saved['Metadata']['release-sha256']==BASE)
+              # Fail closed on all lock read errors except an absent object.
+              from botocore.exceptions import ClientError
+              def read():
+                  try:
+                      return json.loads(s.get_object(Bucket=b,Key=lock.KEY)['Body'].read())
+                  except ClientError as e:
+                      if e.response['Error']['Code'] == 'NoSuchKey':
+                          return None
+                      raise
+              lock._read = read
+              token = lock.acquire(s, b, 'verified market recovery', wait_min=0)
+              try:
+                  idle()
+                  require(read()['token'] == token)
+                  clean = {k:env[k] for k in ('HOME','PATH','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GITHUB_SHA')}
+                  clean.update(WRANGLER_SEND_METRICS='false',CI='true')
+                  result = subprocess.run(['npx','--yes','wrangler@3.114.0','pages','deploy','site',
+                                           '--project-name',project,'--branch','main','--commit-dirty=true',
+                                           '--commit-hash',env['GITHUB_SHA']],cwd='publish',env=clean,capture_output=True,timeout=420)
+                  require(result.returncode == 0)
+                  for _ in range(30):
+                      d = cloud()['canonical_deployment']
+                      if d['id'] != OLD:
+                          break
+                      time.sleep(4)
+                  require(d['id'] != OLD and d['deployment_trigger']['metadata']['commit_hash'] == env['GITHUB_SHA']
+                          and d['latest_stage']['status'] == 'success')
+                  try:
+                      require(read()['token']==token and etag()==original and current()==d['id'])
+                      s.upload_file('new.tgz',b,KEY,ExtraArgs={'Metadata':{'release-sha256':new_sha}})
+                      head=s.head_object(Bucket=b,Key=KEY)
+                      require(head['ContentLength']==Path('new.tgz').stat().st_size and head['Metadata']['release-sha256']==new_sha)
+                  except Exception:
+                      if etag()==original and current()==d['id'] and read()['token']==token:
+                          cloud('/deployments/'+OLD+'/rollback','POST')
+                      raise
+                  print('Published',len(changed),new_sha,d['id'],spent,flush=True)
+              finally:
+                  lock.release()
+              receipt = dict(release=new_sha, prior=BASE, deployment=d['id'], pages=changed,
+                             commit=env['GITHUB_SHA'], inventory=PIN, copied=len(todo))
+              s.put_object(Bucket=b,Key='site/deploy/recovery/'+BASE+'/receipt.json',Body=json.dumps(receipt).encode())
+              for a in TARGETS:
+                  publication_ledger.published(s,b,Path('observations')/a,a)
+              print('Saved publication evidence',flush=True)
+
+
+          if __name__ == '__main__':
+              main()
