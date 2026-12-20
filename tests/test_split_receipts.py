@@ -144,7 +144,8 @@ def test_scheduler_no_launch_on_review(module, monkeypatch):
     state = dict(stage='wait', launches={}, problems=[])
     mocked = Mock(return_value=({'x': 3}, set(), {'x': 'older than input'}))
     monkeypatch.setattr(checks, 'inspect', mocked)
-    env = dict(E={'FORCE': '1', 'FORCE_TX': '1'}, EARLY=False, MONTH='2030-01',
+    env = dict(build_safety=Mock(admission=Mock(return_value=None)),
+               E={'FORCE': '1', 'FORCE_TX': '1'}, EARLY=False, MONTH='2030-01',
                SP='job/', SCOPE='q', getj=lambda *args: state, putj=Mock(), log=Mock(),
                s7_busy=lambda: False, tx_bot_busy=lambda: False, free_slots=lambda: 5,
                O=Mock(), time=time, UPDATE=False, build_defaults=lambda: {},
@@ -169,7 +170,8 @@ def test_inflight_split_keeps_existing_plan(module, monkeypatch):
     tree.body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('main', 'split_environment')]
     state = dict(stage='split', launches={}, split_jobs=[['x']], back_jobs=[])
     monkeypatch.setattr(checks, 'inspect', Mock(side_effect=AssertionError))
-    env = dict(E={'FORCE': '1', 'FORCE_TX': '1'}, EARLY=False, MONTH='2030-01',
+    env = dict(build_safety=Mock(admission=Mock(return_value=None)),
+               E={'FORCE': '1', 'FORCE_TX': '1'}, EARLY=False, MONTH='2030-01',
                SP='job/', SCOPE='q', getj=lambda *args: state, putj=Mock(), log=Mock(),
                update_tables=lambda: None, PAGE_SKIP=[], page_skip=lambda t: False,
                sizes=lambda p: {'x': 3}, ls=lambda p: [], receipts=checks,

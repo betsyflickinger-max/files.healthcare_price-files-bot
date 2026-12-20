@@ -40,6 +40,7 @@ PAGES_WF = 'state-pages.yml' if SCOPE == 's7' else f'{SCOPE}-pages.yml' if SCOPE
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import orchestrate as O
 import split_receipts as receipts
+import build_safety
 from orchestrate import B, s3, log, exists, getj, putj, ls, ensure, free_slots
 
 E = os.environ
@@ -206,43 +207,12 @@ def stop_idle_big(st, slug):
             try: O.do('DELETE', f"/droplets/{d['id']}"); log('stopped', name, '(no batch waiting for the big-memory machine)')
             except Exception as e: log('stop failed', name, repr(e)[:150]); return
     st['launches'][f'{slug}-big'] = 0
-def pause_for_hold():
-    """Nov 2, 2026 (Betsy OK'd): a scope listed in site/month_hold.json "pause_scopes" (the seven-state November rebuild,
-    s7: every one of its states already has a live page) stops while the hold is on, even mid-build, so the states not
-    live yet get its machines. Its machines are shut down; finished batches stay in R2, and ensure() starts the machines
-    again when the hold lifts (only the batch each was on is redone). Returns the builds it is waiting for."""
-    try: h = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'month_hold.json')))
-    except Exception: return []
-    if not h.get('hold') or SCOPE not in h.get('pause_scopes', []): return []
-    held = month_hold()
-    if not held: return []
-    for d in O.droplets():
-        if d['name'].startswith(f'upfront-site-{O.BID}-'):
-            try: O.do('DELETE', f"/droplets/{d['id']}"); log('paused: stopped', d['name'])
-            except Exception as e: log('pause stop failed', d['name'], repr(e)[:150])
-    return held
-def month_hold():
-    """Nov 1, 2026 (Betsy: "pause the rebuild after the current states that are already live"): while the builds listed in
-    site/month_hold.json (states not live yet) haven't finished their hospital step, a build that hasn't started ('wait')
-    stays waiting. Builds already under way carry on. Releases itself when every listed build is done; returns what's left."""
-    try: h = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'month_hold.json')))
-    except Exception: return ['hold configuration unavailable']
-    if not isinstance(h, dict) or type(h.get('hold')) is not bool:
-        return ['invalid hold configuration']
-    if h['hold'] and h.get('until_done') == ['files-first'] and not h.get('release_by'):
-        return ['files-first']
-    if not h.get('hold') or O.BID in h.get('until_done', []): return []
-    # Nov 7, 2026: "release_by" (UTC) lets the hold go on its own, so a listed build that never finishes can't hold forever
-    if h.get('release_by') and time.strftime('%Y-%m-%dT%H:%M', time.gmtime()) >= h['release_by']: return []
-    left = []
-    for bid in h.get('until_done', []):
-        try:
-            if bid.startswith('dfw:'):   # Nov 7, 2026: the DFW Price Finder build (site/orchestrate.py) counts once it is live
-                done = getj(f'site/builds/{bid[4:]}/state.json', {}).get('stage') == 'live'
-            else: done = getj(f'site/builds/hosp-{bid}/state.json', {}).get('stage') == 'done'
-        except Exception: done = False
-        if not done: left.append(bid)
-    return left
+def defer(reason):
+    log('No new state work:', reason)
+    with open('/tmp/st_waiting', 'w') as marker:
+        marker.write('hold')
+
+
 MERGE_SIZE = 's-4vcpu-8gb'
 RUN_MERGE = "for t in 1 2 3; do /root/v/bin/python /root/h/merge_build.py >> /root/run.log 2>&1 && break; sleep 5; done"
 CODE_OF = {v: k for k, v in STATES.items()}
@@ -532,24 +502,17 @@ def fit_to_work(st, left):
 # hours and dollars still needed; over $100 or a day without an OK in build_approvals.json, its machines are stopped
 # (finished batches stay in R2), a GitHub issue goes out, and the build waits.
 def units_total(slug): return NB * int(WBIG.get(slug, {}).get('SPLIT', '1'))
-def usd_hour(size):
-    try: return float(next(z['price_hourly'] for z in O.do('GET', '/sizes?per_page=200')['sizes'] if z['slug'] == size))
-    except Exception: return 0.25
-_SIZES = {}
 def usd_size(slug):
-    if not _SIZES:
-        try: _SIZES.update({z['slug']: float(z['price_hourly']) for z in O.do('GET', '/sizes?per_page=200')['sizes']})
-        except Exception: pass
-    return _SIZES.get(slug, 0.25)
+    return build_safety.price(O.machine_size(slug)['price_hourly'])
+
+
 def fleet_rate(st, left):
-    """Nov 4, 2026 (code review B3, Betsy OK'd): (machines, dollars per hour) of the build's machines as they really are.
-    The check priced every machine at SIZE's rate (32 GB, ~$0.24/h), but Washington's and the big-memory machines are
-    64 GB (~$0.59/h), so real spend ran ~2.4-3x what it thought. Live machines are priced by their own size; with none
-    running, the plan (st['machines'] per state at that state's size, plus one big-memory machine each) is priced."""
-    try:
-        ds = [d for d in O.droplets() if d['name'].startswith(f'upfront-site-{O.BID}-')]
-        if ds: return len(ds), sum(float((d.get('size') or {}).get('price_hourly') or usd_size(d.get('size_slug'))) for d in ds)
-    except Exception: pass
+    ds = [d for d in O.droplets() if d['name'].startswith(f'upfront-site-{O.BID}-')]
+    if ds:
+        def hourly(d):
+            value = (d.get('size') or {}).get('price_hourly')
+            return usd_size(d['size_slug']) if value is None else build_safety.price(value)
+        return len(ds), sum(map(hourly, ds))
     bd = build_defaults(); n_, usd_ = 0, 0.0
     for s_ in left:
         ps = bd.get('per_state', {}).get(s_, {}); k_ = st['machines'][s_]
@@ -621,19 +584,11 @@ def cost_hold(st, left):
 def main():
     st = getj(SP + 'state.json', {'stage': 'wait', 'launches': {}, 'problems': []})
     log('state pages build', MONTH, 'stage', st['stage'])
-    if st['stage'] == 'wait' and not E.get('FORCE'):
-        held = month_hold()
-        if held:
-            log('new-month build held (site/month_hold.json) until these finish publishing:', ', '.join(held))
-            open('/tmp/st_waiting', 'w').write('hold')
-            return putj(SP + 'state.json', st)
-    if st['stage'] in ('split', 'build') and not E.get('FORCE'):
-        held = pause_for_hold()
-        if held:
-            log('build paused (site/month_hold.json pause_scopes) until these finish publishing:', ', '.join(held))
-            st['paused_for_hold'] = True
-            open('/tmp/st_waiting', 'w').write('hold')
-            return putj(SP + 'state.json', st)
+    if st['stage'] in ('wait', 'split', 'build'):
+        reason = build_safety.admission(SCOPE)
+        if reason:
+            return defer(reason)
+    if st['stage'] in ('split', 'build'):
         if st.pop('paused_for_hold', None) or st.get('cost_check', {}).get('resume_reset') is None and '2026-11-03 23:40' <= st.get('cost_check', {}).get('hold_at', '') < '2026-11-04 01:00':
             # Nov 3, 2026: a build paused by the November hold (machines stopped, hours or days) is measured again from
             # the moment it resumes. The price check had counted the paused time as slow progress and as money spent:
@@ -748,11 +703,13 @@ def main():
         left = [slug for slug in STATES.values() if not exists(tout(slug) + 'embed.json')]
         final_left = left
         if UPDATE:   # states whose add build is done move to the merge step; the batch machinery below sees the rest
-            merge_step(st, left)
             left = [slug for slug in left if not exists(tadd(slug) + 'embed.json')]
         try:
             if left and cost_hold(st, left): return putj(SP + 'state.json', st)
-        except Exception as e: log('price check failed (build goes on):', repr(e)[:200])
+        except Exception as exc:
+            return defer('cost check unavailable: ' + type(exc).__name__)
+        if UPDATE:
+            merge_step(st, final_left)
         # Oct 16: AORDER=desc: biggest tables first, so the machines share them early. North Carolina's build read them
         # last (smallest first), and its last ~2 hours went to the two Blue Cross NC tables (75 and 95 pieces).
         def run(slug, i):

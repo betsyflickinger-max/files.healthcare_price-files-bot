@@ -191,13 +191,17 @@ def jobs_for(scope, s3=None, b=None, listed=None):
 # ------------------------------------------------------------------ cost
 
 def do_price():
-    try:
-        import requests
-        r = requests.get("https://api.digitalocean.com/v2/sizes?per_page=200", timeout=30,
-                         headers={"Authorization": f"Bearer {''.join(os.environ['DIGITALOCEAN_TOKEN'].split())}"})
-        return float(next(z["price_hourly"] for z in r.json()["sizes"] if z["slug"] == SIZE))
-    except Exception:
-        return USD_HOUR
+    import requests
+    import build_safety
+
+    def get(path):
+        token = "".join(os.environ["DIGITALOCEAN_TOKEN"].split())
+        response = requests.get("https://api.digitalocean.com/v2" + path, timeout=30,
+                                headers={"Authorization": "Bearer " + token})
+        response.raise_for_status()
+        return response.json()
+
+    return build_safety.price(build_safety.catalog(get)[SIZE]["price_hourly"])
 
 
 def estimate(jobs, machines=MACHINES, price=USD_HOUR, per_gb=None, done=()):
