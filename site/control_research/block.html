@@ -29,6 +29,26 @@
 
   let lastData = null;   // the last research_index payload, kept so a new place re-renders without refetching
 
+  // These levels describe file evidence only. Older research tiles have no field.
+  function networkEvidence(box, tile) {
+    if (!Object.prototype.hasOwnProperty.call(tile, 'network_confidence')) return;
+    const ev = tile.network_confidence;
+    const reasons = new Map([
+      ['build', 'Build match — this build links the full network key to a source file listed on the page.'],
+      ['cross', 'Other build — another build links the same key to the same file URL.'],
+      ['identifier', 'Identifier only — a filename matches the code, but the product is unconfirmed.'],
+      ['grouped', 'Grouped — this key lists multiple products. Do not attribute it to just one.'],
+      ['unverified', 'Unverified — evidence is missing, inconsistent or out of date.']
+    ]);
+    const valid = ev && ev.version === 1 && typeof ev.build === 'string' && ev.build.trim()
+      && /^\d{4}-\d{2}-\d{2}$/.test(tile.as_of) && day(tile.as_of)
+      && new Date(tile.as_of).toISOString().slice(0, 10) === tile.as_of && !tile.stale && reasons.has(ev.level);
+    const level = valid ? ev.level : 'unverified';
+    box.appendChild(el('strong', 'rd-confidence', reasons.get(level)));
+    if (valid) box.appendChild(el('span', 'sub', 'Build ' + ev.build));
+    box.appendChild(el('span', 'sub', 'File evidence alone cannot verify a price or patient coverage.'));
+  }
+
   function render(card, d) {
     const built = card.querySelector('.rd-built'), grid = card.querySelector('.rd-grid');
     const place = placeFromHash();
@@ -40,6 +60,8 @@
       return;
     }
     tiles.forEach((t) => {   // the full tile frame (source, limits, drill-down, CSV, citation) comes with story 1.3
+      if (Object.prototype.hasOwnProperty.call(t, 'network_confidence') &&
+          (!Array.isArray(t.places) || !t.places.includes(place))) return;
       const box = el('article', 'rd-tile');
       box.appendChild(el('span', 'lab', t.label || ''));
       box.appendChild(el('h4', '', t.title || t.id || ''));
@@ -51,9 +73,11 @@
         const sub = el('span', 'sub', t.as_of ? 'As of ' + day(t.as_of) : 'No date');
         if (t.stale) { sub.appendChild(document.createTextNode(' ')); sub.appendChild(el('span', 'rd-stale', 'stale')); }
         box.appendChild(sub);
+        networkEvidence(box, t);
       }
       grid.appendChild(box);
     });
+    if (!grid.childElementCount) grid.appendChild(el('p', 'rd-empty', 'No research entries for this place.'));
   }
 
   let built = false;
