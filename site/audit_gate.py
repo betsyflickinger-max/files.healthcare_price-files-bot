@@ -89,6 +89,13 @@ def check(page, slug, path, prefixes, s3=None, B=None):
         if not ok and os.environ.get('AUDIT_GATE', '').lower() == 'report':
             msg += '\n  AUDIT_GATE=report: let through anyway'
             ok = True
+        if ok and s3 is not None:
+            try:
+                import publication_ledger
+                publication_ledger.stage(s3, B, slug, prefixes.get('t'), os.path.join(snap, slug),
+                                         r.get('publication_index') or [], crit)
+            except Exception as exc:
+                print('  ledger observation unavailable:', type(exc).__name__, flush=True)
         if protected and ok:
             shutil.copyfile(staged, page)
         return ok, msg, (snap if os.path.isdir(os.path.join(snap, slug)) else None)
@@ -101,7 +108,14 @@ def save_snapshot(s3, B, slug, snap):
     if not snap:
         return
     try:
+        try:
+            import publication_ledger
+            publication_ledger.published(s3, B, os.path.join(snap, slug), slug)
+        except Exception as exc:
+            print('  publication ledger unavailable:', type(exc).__name__, flush=True)
         for fn in os.listdir(os.path.join(snap, slug)):
+            if fn == 'ledger.pending':
+                continue
             s3.upload_file(os.path.join(snap, slug, fn), B, f'history/published/{TODAY}/{slug}/{fn}')
         print(f'  history snapshot saved: history/published/{TODAY}/{slug}/', flush=True)
     except Exception as e:

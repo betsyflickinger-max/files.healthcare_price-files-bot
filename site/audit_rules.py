@@ -403,6 +403,8 @@ def audit_area(args):
     o.n_codes = len(codes)
     o.fp = fp
     o.state = st
+    if prefixes:
+        o.publication_index = npis
     o.providers = len(fac)
     return o.__dict__
 

@@ -67,7 +67,7 @@ def put(path, key, tries=3):
             time.sleep(60 * (i + 1))
 RUN = os.environ.get("RUN_PREFIX", "bot/insurers/") + f"runs/{E['RUN_ID']}/"
 OUT = os.environ.get("OUT_PREFIX", "data/full/")  # data/full/ = DFW tables, data/tx/ = all of Texas (set per job in queue mode)
-SCOPE_KEY = os.environ.get("SCOPE_KEY", "data/2026-09-29/dfw_npis_all.parquet")
+SCOPE_KEY = os.environ.get("SCOPE_KEY", "reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet")
 SCOPE_FILE = DATA / "scope.parquet"
 LOG = []
 LOG_KEY = RUN + f"log_{E['GROUP']}.txt"
@@ -604,9 +604,9 @@ def queue_main():
                 res = hospital_run.run_on_machine(job, s3, B, log)
             else:
                 for j in mine:
-                    if j["scope"] not in have_scope:
+                    if have_scope.get(j["scope"]) != j["scope_key"]:
                         s3.download_file(B, j["scope_key"], str(DATA / f"scope_{j['scope']}.parquet"))
-                        have_scope[j["scope"]] = True
+                        have_scope[j["scope"]] = j["scope_key"]
                 OUT = job["out_prefix"]
                 SCOPE_FILE = DATA / f"scope_{job['scope']}.parquet"
                 if sibs:

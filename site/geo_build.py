@@ -7,7 +7,7 @@ Texas city pages (city_page.py, Oct 12, 2026) set GEO_NPIS_JSON (the city build'
 GEO_BBOX ("west,south,east,north" limits for accepting a location) and NPIS (the city's provider list).
 
 Where locations come from (all public):
-- Providers: practice address in the NPI file used for the build (env NPIS, default data/2026-09-29/dfw_npis_all.parquet),
+- Providers: practice address in the NPI file used for the build (env NPIS, default reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet),
   placed with the U.S. Census Bureau batch geocoder (benchmark Public_AR_Current). Suite/floor is dropped (same point).
 - Hospitals and surgery centers the Census can't match: OpenStreetMap Nominatim structured search (1 request/second).
 - Hospital price files and posted cash prices (no NPI on the page): matched by name and city to a placed facility; if no
@@ -38,7 +38,7 @@ D = json.loads(re.search(r'<script type="application/json" id="data">(.*?)</scri
 npis = json.loads(get(E.get('GEO_NPIS_JSON') or f'site/every/{BID}/npis.json'))
 assert len(npis) == len(D['fac']), f"npis.json ({len(npis)}) and page providers ({len(D['fac'])}) differ"
 os.makedirs('/tmp/geo', exist_ok=True)
-s3.download_file(B, E.get('NPIS', 'data/2026-09-29/dfw_npis_all.parquet'), '/tmp/geo/npis.parquet')
+s3.download_file(B, E.get('NPIS', 'reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet'), '/tmp/geo/npis.parquet')
 addr = {r[0]: r[1:] for r in duckdb.connect().execute("select npi, address, city, zip5 from '/tmp/geo/npis.parquet'").fetchall()}
 
 def norm(a, c, z):

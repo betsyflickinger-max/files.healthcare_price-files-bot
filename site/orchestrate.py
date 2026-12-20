@@ -348,7 +348,7 @@ def publish(st):
     try:
         import med_areas
         s3.download_file(B, 'reference/2026-09-29/cms/rvu26d-updated-08-26-2026.zip', '/tmp/pub/rvu.zip')
-        s3.download_file(B, 'data/2026-09-29/dfw_npis_all.parquet', '/tmp/pub/npis.parquet')
+        s3.download_file(B, 'reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet', '/tmp/pub/npis.parquet')
         med_areas.apply_to_page('/tmp/pub/new.html', 'TX', '/tmp/pub/npis.json', '/tmp/pub/npis.parquet', '/tmp/pub/rvu.zip', '11')
     except Exception as e: print('Medicare areas not added to the DFW page:', e)
     chk = subprocess.run([py, f'{HERE}/check_build.py', '/tmp/pub/old.html', '/tmp/pub/new.html'], capture_output=True, text=True)
