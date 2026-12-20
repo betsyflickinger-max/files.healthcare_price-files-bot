@@ -171,8 +171,15 @@ def load(site, cache):
         s3.download_file(B, "data/scope/tx_npis_all.parquet", str(nf))
     nsrc = s3.get_object(Bucket=B, Key="data/scope/tx_npis_all.parquet.source.txt")["Body"].read().decode().split()[0]
     import duckdb
-    org = duckdb.connect().execute(f"""select npi, name, taxonomy_1, address, zip5, city from read_parquet('{nf}')
-        where entity_type = '2' and deactivated is null and (taxonomy_1 like '28%' or taxonomy_1 like '27%')""").fetchall()
+    sys.path.insert(0, str(ROOT / 'insurers'))
+    from npi_status import from_record
+    with duckdb.connect() as con:
+        cols = {c[0] for c in con.execute("select * from read_parquet(?) limit 0", [str(nf)]).description}
+        fields = [k for k in ('deactivated', 'reactivated', 'npi_status') if k in cols]
+        rows = con.execute("select npi, name, taxonomy_1, address, zip5, city, " + ", ".join(fields) +
+                           " from read_parquet(?) where entity_type = '2' and (taxonomy_1 like '28%' or taxonomy_1 like '27%')",
+                           [str(nf)]).fetchall()
+        org = [r[:6] for r in rows if from_record(dict(zip(fields, r[6:]))) == 'active']
     fnames = json.loads(s3.get_object(Bucket=B, Key="reference/geo/names.json")["Body"].read())   # file:<id> -> [address, type_2_npi]
     en, own, own_meta = cms_owners(cache)
     file_fix = list(csv.DictReader(open(ROOT / "site/hospital_file_ccn.csv", encoding="utf-8")))

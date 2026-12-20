@@ -7,7 +7,7 @@ until every search fits: 3-digit ZIP prefix -> 4-digit -> 5-digit ZIP -> person 
 the name. A search that still fills up at the deepest level is reported (count printed), never silently dropped.
 
 Same columns as build_scope.py: npi, entity_type, name, credential, taxonomy_1, address, city, zip5, phone,
-deactivated (always empty: the API lists active NPIs only), state. Practice-location address only.
+deactivated, state, reactivated, npi_status. Practice-location address only.
 
   python insurers/npi_api.py MT out.parquet        # local test; build_scope.py calls build(states) when NPPES is down
 """
@@ -21,6 +21,8 @@ from pathlib import Path
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "site"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from npi_status import status
 from zip_state import _RANGES  # noqa: E402  (3-digit ZIP prefixes of each state)
 
 API = "https://npiregistry.cms.hhs.gov/api/"
@@ -129,13 +131,15 @@ def _row(r, st):
     return dict(npi=str(r["number"]), entity_type="2" if r.get("enumeration_type") == "NPI-2" else "1", name=name,
                 credential=(b.get("credential") or "").replace(".", "").strip() or None, taxonomy_1=tax.get("code") or None,
                 address=loc.get("address_1", ""), city=loc.get("city", ""), zip5=(loc.get("postal_code") or "")[:5],
-                phone=loc.get("telephone_number") or None, deactivated=None, state=(loc.get("state") or st).upper())
+                phone=loc.get("telephone_number") or None, deactivated=b.get("deactivation_date") or None,
+                reactivated=b.get("reactivation_date") or None, npi_status=status(observed=b.get("status") or "review"),
+                state=(loc.get("state") or st).upper())
 
 
 def build(states, workers=4):
     """{column: [values]} for every active NPI whose practice location is in one of the states."""
     rows = {k: [] for k in ("npi", "entity_type", "name", "credential", "taxonomy_1", "address", "city", "zip5", "phone",
-                            "deactivated", "state")}
+                            "deactivated", "state", "reactivated", "npi_status")}
     t0 = time.time()
     for st in sorted(states):
         prefixes = [p for a, b, s in _RANGES if s == st for p in range(a, b + 1)]
@@ -148,7 +152,7 @@ def build(states, workers=4):
         kept = 0
         for r in found.values():
             row = _row(r, st)
-            if row["state"] != st:
+            if row["state"] != st or row["npi_status"] != "active":
                 continue
             kept += 1
             for k, v in row.items():

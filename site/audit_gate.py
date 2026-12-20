@@ -35,7 +35,15 @@ def check(page, slug, path, prefixes, s3=None, B=None):
         site = os.path.join(work, 'site')
         dst = os.path.join(site, 'site', path.strip('/'), 'index.html')
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.copy(page, dst)
+        # Stage changes on a copy. Only a passing candidate replaces the local build.
+        from pathlib import Path
+        import provider_recovery as recovery
+        staged = Path(work) / 'staged.html'
+        shutil.copy(page, staged)
+        protected = slug in recovery.AREAS and s3 is not None
+        if protected:
+            recovery.prepare(staged, slug, prefixes['t'], s3, B, Path(page).parent)
+        shutil.copy(staged, dst)
         a = {'slug': slug, 'path': path}
         r = ar.audit_area((site, a, False, snap, None, {'t': prefixes.get('t'), 'h': prefixes.get('h')}))
         n = collections.Counter(r['n'])
@@ -81,6 +89,8 @@ def check(page, slug, path, prefixes, s3=None, B=None):
         if not ok and os.environ.get('AUDIT_GATE', '').lower() == 'report':
             msg += '\n  AUDIT_GATE=report: let through anyway'
             ok = True
+        if protected and ok:
+            shutil.copyfile(staged, page)
         return ok, msg, (snap if os.path.isdir(os.path.join(snap, slug)) else None)
     except Exception:
         return False, f'audit gate {slug}: the check itself failed, so the page is held:\n' + traceback.format_exc()[-2500:], None
