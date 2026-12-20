@@ -1,0 +1,65 @@
+name: Install private scope and watch list once
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/scope-ledger-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: scope-ledger-install
+  cancel-in-progress: false
+jobs:
+  install:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install boto3==1.35.36 cryptography==46.0.3
+      - name: Authenticate and verify one content-addressed object
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          B2_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R_BUCKET: ${{ secrets.R2_BUCKET }}
+          ACCOUNT: ${{ secrets.R2_ACCOUNT_ID }}
+        shell: python
+        run: |
+          import boto3, hashlib, hmac, os
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from urllib.parse import urlsplit
+          def setting(k):
+              return ''.join(os.environ[k].split())
+          endpoint = setting('STORAGE_ENDPOINT')
+          url = urlsplit(endpoint)
+          if url.scheme != 'https' or not url.hostname.endswith('.backblazeb2.com'):
+              raise ValueError('Expected primary storage')
+          import io, zipfile
+          digest = '8daf944c9a985aa8c2b2527bac32926edfa8252458032a87738338d821234a1f'
+          bucket = setting('B2_BUCKET')
+          primary = boto3.client('s3', endpoint_url=endpoint, region_name=setting('STORAGE_REGION'),
+                                 aws_access_key_id=setting('B2_ID'), aws_secret_access_key=setting('B2_KEY'))
+          staging = boto3.client('s3', endpoint_url='https://'+setting('ACCOUNT')+'.r2.cloudflarestorage.com',
+                                 region_name='auto', aws_access_key_id=setting('R_ID'), aws_secret_access_key=setting('R_KEY'))
+          encrypted = staging.get_object(Bucket=setting('R_BUCKET'), Key='private/releases/'+digest+'.bin')['Body'].read()
+          cipher = AESGCM(hmac.digest(setting('R_KEY').encode(), b'provider-reference-v1', 'sha256'))
+          data = cipher.decrypt(encrypted[:12], encrypted[12:], digest.encode())
+          if hashlib.sha256(data).hexdigest() != digest:
+              raise ValueError('Reference mismatch')
+          with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+              for name, expected in [('watch.json','5c3ce02c990d832f47734f1caf4fd4ef06d66b1a5938d10c69360354b338a38b'),('scope.parquet','7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e')]:
+                  payload = bundle.read(name)
+                  if hashlib.sha256(payload).hexdigest() != expected:
+                      raise ValueError('Payload mismatch')
+                  key = 'reference/publisher/'+expected+'/'+name
+                  if not primary.list_objects_v2(Bucket=bucket, Prefix=key).get('Contents'):
+                      primary.put_object(Bucket=bucket, Key=key, Body=payload)
+                  if hashlib.sha256(primary.get_object(Bucket=bucket, Key=key)['Body'].read()).hexdigest() != expected:
+                      raise ValueError('Stored reference mismatch')
+          print('Both references verified')
