@@ -244,6 +244,9 @@ def run():
     ready = not S7 or O.getj(f"site/builds/{STB}-{O.BID.split('-', 2)[2]}/state.json", {}).get('stage') == 'hosp'
     st = O.getj(SP + 'state.json', {'stage': 'plan', 'launches': {}, 'problems': [], 'published': {}})
     O.log('hospital build', O.BID, 'stage', st['stage'], '' if ready else '(insurer builds still running: parse only)')
+    if st['stage'] == 'publication_failed':
+        O.log('Publication requires review:', st.get('unpublished', []))
+        return
     if st['stage'] == 'plan':
         areas = plan_areas(O)
         O.putj(SP + 'areas.json', areas)
@@ -308,8 +311,8 @@ def run():
             st['published'][a] = 'live with hospitals' if r.returncode == 0 else 'failed: kept the page without hospitals'
             O.putj(SP + 'state.json', st)
         if all(a in st['published'] for a in st['areas'] if a in done):
-            st['stage'] = 'done'
-            O.log('published:', st['published'])
+            st['stage'] = publication_stage(st, st['areas'])
+            O.log('publication:', st['stage'], st['published'])
     O.putj(SP + 'state.json', st)
 
 
@@ -560,7 +563,31 @@ def size_alerts(O, st, a, mib, built_from=''):
                    if _regions and a in _regions.PARENT else 'Draw its regional pages now (site/regions.py) so it never gets stuck.'))
 
 
+def publication_result(st, area, source):
+    """The attempted build is not evidence of a successful deployment."""
+    st.setdefault('attempted_from', {})[area] = source
+    frm = st.setdefault('published_from', {})
+    if source and str(st['published'].get(area, '')).startswith('live'):
+        frm[area] = source
+    else:
+        frm.pop(area, None)
+
+
+def publication_stage(st, areas, regional=None):
+    """Report terminal failures without making them eligible for new machines."""
+    required = set(areas)
+    if regional:
+        for a in areas:
+            if a in regional.ON:
+                required.update(regional.REGIONS.get(a, {}))
+    failed = sorted(a for a in required
+                    if not str(st['published'].get(a, '')).startswith('live'))
+    st['unpublished'] = failed
+    return 'publication_failed' if failed else 'done'
+
+
 def publish_one(O, st, a, how):
+    source = newest_build(O.s3, O.B, a)
     fix_names(O, O.getj(O.SP + 'areas.json', {})[a]['prefix'])
     r = subprocess.run([sys.executable, f'{HERE}/city_page.py', a, '--deploy', '--out', f'/tmp/city-{a}'],
                        capture_output=True, text=True, timeout=3600)
@@ -581,7 +608,9 @@ def publish_one(O, st, a, how):
     else:
         st['published'][a] = how if r.returncode == 0 else 'failed: page not published (see this run\'s log)'
         if r.returncode == 0: size_alerts(O, st, a, mib)
-    st.setdefault('published_from', {})[a] = newest_build(O.s3, O.B, a)
+    # Only record the directory actually selected by the page builder.
+    selected = re.findall(r'^using (site/every-(?:st|tx)/[a-z0-9-]+/[^/\s]+/)$', out, re.M)
+    publication_result(st, a, selected[0] if selected == [source] else None)
     if r.returncode == 0: st.setdefault('med_areas', {})[a] = MED_AREAS_V
     O.log('published', a, '->', st['published'][a])
     O.putj(O.SP + 'state.json', st)
@@ -625,10 +654,13 @@ def state_by_state(O, st):
     # insurer build than the one its page was published from: rebuild its hospital files next to it and publish it again.
     # Pages published before this was added count as published from their newest build at the first check.
     frm = st.setdefault('published_from', {})
+    for slug, result in st['published'].items():
+        if not str(result).startswith('live') and slug in frm:
+            st.setdefault('attempted_from', {})[slug] = frm.pop(slug)
     for a in areas:
-        if a not in st['published']: continue
+        if not str(st['published'].get(a, '')).startswith('live'): continue
         nb = newest_build(O.s3, O.B, a)
-        if a not in frm: frm[a] = nb; continue
+        if a not in frm: continue
         if nb and nb != frm[a]:
             O.log(a, 'has a newer insurer build', nb, 'than its page (', frm[a], '): rebuilding its hospital files and publishing it again')
             st['published'].pop(a, None); st['launches'].pop(f'h2-{a}', None); st['stage'] = 'h2'
@@ -638,18 +670,7 @@ def state_by_state(O, st):
     # all. Before this, a failed publish was recorded once and never retried (Connecticut was built Oct 18 and sat unpublished
     # for three days after city_page.py was fixed). After the last try it stays "failed" and the run log says so.
     tries = st.setdefault('publish_tries', {})
-    # Oct 30, 2026: when the page builder (city_page.py) changes, pages that failed to publish get their tries back. VA, DC, FL
-    # and WI used up all 3 tries on "unknown city" (the n5 states were never added to city_page.py) and would have stayed failed.
-    try:
-        import hashlib
-        cp_ver = hashlib.sha1(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'city_page.py'), 'rb').read()).hexdigest()[:12]
-    except Exception: cp_ver = None
-    if cp_ver and st.get('publish_code') != cp_ver:
-        for a in areas:
-            if str(st['published'].get(a, '')).startswith('failed: page not published') and tries.get(a, 1) >= PUBLISH_TRIES:
-                O.log(a, 'page builder changed since its last publish try: its tries start over')
-                tries[a] = 0
-        st['publish_code'] = cp_ver
+    # A code change is not authorization to replay exhausted publications.
     for a in areas:
         if str(st['published'].get(a, '')).startswith('failed: page not published'):
             if tries.get(a, 1) < PUBLISH_TRIES:
@@ -660,8 +681,7 @@ def state_by_state(O, st):
                 O.log(a, 'STILL NOT PUBLISHED after', PUBLISH_TRIES, 'tries: see the publish step in earlier runs')
                 alert_once(O, st, f'gave-up-{a}', f'{a}: Price Finder page not published after {PUBLISH_TRIES} tries',
                            f'The {a} page failed its publish step {PUBLISH_TRIES} times and the bot has stopped trying. The reason '
-                           'is in the "pages" job log of the State Price Finder pages (shared) runs. Its tries start over '
-                           'by themselves when site/city_page.py changes.')
+                           'is in the "pages" job log of the State Price Finder pages (shared) runs. Review the failed job before a controlled retry.')
     # Oct 30, 2026 (Betsy): a live page in a state with more than one Medicare doctor-fee area, published before each
     # provider was compared with their own area (site/med_areas.py), is published once more with the same build.
     try:
@@ -708,8 +728,12 @@ def state_by_state(O, st):
     pending = [r for a in areas if _regions and a in _regions.REGIONS and a in _regions.ON for r in _regions.REGIONS[a]
                if not str(st['published'].get(r, '')).startswith('live') and f'split-failed-{a}' not in st.get('alerts', {})
                and st.get('publish_tries', {}).get(r, 0) < PUBLISH_TRIES]
-    if all(a in st['published'] for a in areas) and not pending:
-        st['stage'] = 'done'; O.log('published:', st['published'])
+    # A failed split child can prevent a landing page from ever being attempted.
+    blocked = {a for a in areas if _regions and a in _regions.ON and a not in _regions.ALONGSIDE
+               and any(r in st['published'] and not str(st['published'][r]).startswith('live')
+                       for r in _regions.REGIONS[a])}
+    if all(a in st['published'] or a in blocked for a in areas) and not pending and not busy:
+        st['stage'] = publication_stage(st, areas, _regions); O.log('publication:', st['stage'], st['published'])
     elif pending and not busy:
         O.log('regional pages still to publish:', ', '.join(pending))
     elif not busy:

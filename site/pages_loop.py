@@ -71,7 +71,7 @@ def main():
             print(f'--- {scope}', flush=True)
             r = subprocess.run([sys.executable, f'{HERE}/hosp_area.py', 'run'], env={**os.environ, 'HOSP_SCOPE': scope, 'HOSP_MONTH': month})
             if r.returncode: print(f'{scope}: hosp_area.py stopped with code {r.returncode}', flush=True)
-            elif stage(f'site/builds/hosp-{stb(scope)}-{month}/state.json') != 'done' and not os.path.exists(IDLE):
+            elif stage(f'site/builds/hosp-{stb(scope)}-{month}/state.json') not in ('done', 'publication_failed') and not os.path.exists(IDLE):
                 working.append(scope)   # hospital machines still working: come back to it next pass
         # Nov 7, 2026 (audit rebuild, Betsy OK'd): Texas metros' hospital build, when set back to h2/publish (hosp_redo_now.py),
         # moves along here too, so it isn't a second job waiting on this lock (a newer waiting job cancels the older one)
@@ -82,7 +82,7 @@ def main():
                 env = {k: v for k, v in os.environ.items() if k != 'HOSP_SCOPE'}
                 r = subprocess.run([sys.executable, f'{HERE}/hosp_area.py', 'run'], env={**env, 'BUILD': tb})
                 if r.returncode: print(f'{tb}: hosp_area.py stopped with code {r.returncode}', flush=True)
-                elif stage(f'site/builds/{tb}/state.json') != 'done': working.append(tb)
+                elif stage(f'site/builds/{tb}/state.json') not in ('done', 'publication_failed'): working.append(tb)
         if not working:
             print('every scope finished or waiting on its insurer build: freeing the lock', flush=True); return
         if time.time() - t0 > MAX_SECONDS:

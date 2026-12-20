@@ -1,0 +1,87 @@
+name: Private market rehearsal
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/market-check-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: market-check-once
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install boto3==1.39.10
+      - name: Private market rehearsal
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          R2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '3'
+        shell: python
+        run: |
+          import hashlib, sys, uuid
+          sys.path[:0] = ['bot', 'site']
+          import site_r2, network_labels, page_slim
+          from botocore.exceptions import ClientError
+
+
+          def require(ok):
+              if not ok:
+                  raise RuntimeError('Rehearsal guard failed')
+
+
+          def probe(client, bucket, versioned):
+              key = 'site/deploy/probes/' + uuid.uuid4().hex + '.txt'
+              value = uuid.uuid4().hex.encode()
+              response = client.put_object(Bucket=bucket, Key=key, Body=value)
+              version = response.get('VersionId')
+              extra = {'VersionId': version} if versioned and version else {}
+              try:
+                  require(client.get_object(Bucket=bucket, Key=key)['Body'].read() == value)
+              finally:
+                  client.delete_object(Bucket=bucket, Key=key, **extra)
+              try:
+                  client.head_object(Bucket=bucket, Key=key)
+              except ClientError as exc:
+                  require(exc.response['Error']['Code'] in ('404', 'NoSuchKey'))
+              else:
+                  raise RuntimeError('Test object still present')
+
+
+          def main():
+              require(site_r2.g('STORAGE_ENDPOINT').endswith('.backblazeb2.com'))
+              (src, b), (dst, r) = site_r2.src(), site_r2.dst()
+              dst.head_object(Bucket=r, Key='site/deploy/MOVED.txt')
+              require(src.head_object(Bucket=b, Key='site/deploy/current.tgz')['Metadata']['release-sha256']
+                      == '03b7511e339d46073bf443ffd83c6e86f6a14389e84d4a0c6bc519751f19efaa')
+              page = src.get_object(Bucket=b, Key='site/deploy/cities/alaska/price-finder.html')['Body'].read()
+              require(hashlib.sha256(page).hexdigest() == '762f2a54c12946db683e8965b15b33ab657465866672f4665d3346ff8784a554')
+              before = page.decode()
+              after = network_labels.correct(before)
+              require(page_slim.split(before)[1] == page_slim.split(after)[1] and network_labels.correct(after) == after)
+              print('Private page passed')
+              probe(src, b, True)
+              print('Source probe removed')
+              probe(dst, r, False)
+              print('Destination probe removed')
+
+
+          if __name__ == '__main__':
+              main()
