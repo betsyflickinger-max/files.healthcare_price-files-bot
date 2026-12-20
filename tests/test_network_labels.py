@@ -75,3 +75,31 @@ def test_price_index_compatibility():
             ('Other','Network unverified',3)) t(ins,net,v) order by v""").fetchall()
         assert rows == [('Molina','Network unverified' if trace else 'Marketplace (Texas)',1),
                         ('Molina','Named plan',2),('Other','Network unverified',3)]
+
+
+def test_upgrade_previous_template():
+    previous = '\n'.join([labels.LEGACY, labels.OLD_DISPLAY, labels.OLD_SCOPED,
+                          labels.OLD_NOTICE, labels.OLD_ALIAS])
+    assert labels.correct(previous) == labels.correct(sample())
+
+
+def test_composite_and_texas(tmp_path):
+    import json
+    import shutil
+    import subprocess
+    node = shutil.which('node')
+    if not node:
+        pytest.skip('Node required for network display test')
+    data = dict(nets=['A|One | Two', 'Ambetter|Texas exchange plans', 'BCBSTX|Blue Choice PPO',
+                      labels.LEGACY, 'A|One'], urls=[])
+    tag = '<script type="application/json" id="data">' + json.dumps(data) + '</script>'
+    page = tag + sample().removeprefix(labels.LEGACY)
+    fixed = labels.correct(page)
+    assert fixed.startswith(tag) and labels.correct(fixed) == fixed
+    program = 'const D=' + json.dumps(data) + ';' + labels.DISPLAY + '\nconsole.log(JSON.stringify(NET))'
+    group, exchange, blue, legacy, simple = json.loads(subprocess.check_output([node, '-e', program]))
+    assert group['names'] == ['One', 'Two'] and group['uncertain']
+    assert group['lookupName'] == 'One | Two'
+    assert exchange == {'i': 'Ambetter', 'n': 'Texas exchange plans'}
+    assert blue == {'i': 'BCBSTX', 'n': 'Blue Choice PPO'}
+    assert legacy['uncertain'] and simple == {'i': 'A', 'n': 'One'}
