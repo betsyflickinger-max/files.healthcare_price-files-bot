@@ -1,0 +1,148 @@
+downloading the deployed site...
+107 areas
+  dfw: 1174588 findings, {'insurer lines': 85852168, 'hospital lines': 288000, 'cash lines': 7774}
+  el-paso: 78191 findings, {'insurer lines': 7397769, 'hospital lines': 18940, 'cash lines': 926}
+  austin: 467963 findings, {'insurer lines': 26934303, 'hospital lines': 104745, 'cash lines': 2685}
+  san-antonio: 757891 findings, {'insurer lines': 30671322, 'hospital lines': 80365, 'cash lines': 1658}
+  houston: 1138094 findings, {'insurer lines': 79941207, 'hospital lines': 121876, 'cash lines': 4520}
+  mcallen: 77085 findings, {'insurer lines': 6007090, 'hospital lines': 18922, 'cash lines': 808}
+  killeen-temple: 78340 findings, {'insurer lines': 6194751, 'hospital lines': 9741, 'cash lines': 501}
+  brownsville-harlingen: 35715 findings, {'insurer lines': 2596180, 'hospital lines': 9742, 'cash lines': 344}
+  corpus-christi: 232477 findings, {'insurer lines': 4300264, 'hospital lines': 10662, 'cash lines': 138}
+  beaumont-port-arthur: 119838 findings, {'insurer lines': 2922511, 'hospital lines': 13411, 'cash lines': 223}
+  lubbock: 44922 findings, {'insurer lines': 3438002, 'cash lines': 502, 'hospital lines': 6516}
+  waco: 28458 findings, {'insurer lines': 2822790, 'hospital lines': 7328, 'cash lines': 525}
+  longview: 110536 findings, {'insurer lines': 2480318, 'hospital lines': 7424, 'cash lines': 176}
+  college-station-bryan: 33018 findings, {'insurer lines': 2422303, 'hospital lines': 7792, 'cash lines': 502}
+  amarillo: 37548 findings, {'insurer lines': 2506047, 'hospital lines': 10252, 'cash lines': 177}
+  tyler: 230170 findings, {'insurer lines': 4316144, 'hospital lines': 3661, 'cash lines': 181}
+  abilene: 24655 findings, {'insurer lines': 1542125, 'hospital lines': 1242, 'cash lines': 95}
+  midland: 18355 findings, {'insurer lines': 1157509, 'hospital lines': 937, 'cash lines': 71}
+  odessa: 17180 findings, {'insurer lines': 1027250, 'hospital lines': 2062, 'cash lines': 157}
+  wichita-falls: 12496 findings, {'insurer lines': 1236712, 'hospital lines': 15382, 'cash lines': 272}
+  texarkana: 65445 findings, {'insurer lines': 1298276, 'hospital lines': 2946, 'cash lines': 30}
+  san-angelo: 19262 findings, {'insurer lines': 1315343, 'hospital lines': 2173, 'cash lines': 102}
+  victoria: 39954 findings, {'insurer lines': 912617, 'hospital lines': 8880, 'cash lines': 265}
+  small-towns: 274091 findings, {'insurer lines': 11277176, 'hospital lines': 112691, 'cash lines': 6969}
+  tennessee: 8751 findings, {'insurer lines': 5680103, 'hospital lines': 197172, 'cash lines': 6296}
+  oklahoma: 212218 findings, {'insurer lines': 5518593, 'hospital lines': 123989, 'cash lines': 5870}
+  alabama: 2570 findings, {'insurer lines': 4579172, 'hospital lines': 95043, 'cash lines': 5173}
+  mississippi: 388 findings, {'insurer lines': 3677992, 'hospital lines': 99181, 'cash lines': 7325}
+  north-carolina: 1518 findings, {'insurer lines': 11341458, 'hospital lines': 108439, 'cash lines': 5502}
+  connecticut: 1315 findings, {'insurer lines': 6214338, 'hospital lines': 82052, 'cash lines': 2334}
+  illinois: 5998 findings, {'insurer lines': 10732674, 'hospital lines': 163844, 'cash lines': 14312}
+  arkansas: 80 findings, {'insurer lines': 2383457, 'hospital lines': 159353, 'cash lines': 5673}
+  maryland: 1945105 findings, {'insurer lines': 8425895, 'hospital lines': 47300, 'cash lines': 2444}
+  new-mexico: 949 findings, {'insurer lines': 1237959, 'hospital lines': 49003, 'cash lines': 2566}
+  montana: 949 findings, {'insurer lines': 1050927, 'hospital lines': 74037, 'cash lines': 3786}
+  louisiana: 603 findings, {'insurer lines': 3708123, 'hospital lines': 246843, 'cash lines': 7789}
+  indiana: 2550 findings, {'insurer lines': 7631956, 'hospital lines': 596960, 'cash lines': 14714}
+  kentucky: 32603 findings, {'insurer lines': 8044948, 'hospital lines': 126317, 'cash lines': 6423}
+  ohio: 2229 findings, {'insurer lines': 13601389, 'hospital lines': 463069, 'cash lines': 15462}
+  arizona: 661 findings, {'insurer lines': 5810675, 'hospital lines': 211384, 'cash lines': 6448}
+  north-dakota: 1582 findings, {'insurer lines': 666544, 'hospital lines': 17215, 'cash lines': 3205}
+  south-dakota: 881 findings, {'insurer lines': 668202, 'hospital lines': 22177, 'cash lines': 3546}
+  iowa: 2093 findings, {'insurer lines': 1587084, 'hospital lines': 177692, 'cash lines': 11414}
+  minnesota: 10857 findings, {'insurer lines': 2941264, 'hospital lines': 140394, 'cash lines': 16429}
+  nebraska: 6676 findings, {'insurer lines': 1289619, 'hospital lines': 71034, 'cash lines': 7797}
+  kansas: 687 findings, {'insurer lines': 1727166, 'hospital lines': 121020, 'cash lines': 8112}
+  pennsylvania: 803 findings, {'insurer lines': 9096987, 'hospital lines': 282902, 'cash lines': 12944}
+  delaware: 25 findings, {'insurer lines': 806601, 'hospital lines': 15227, 'cash lines': 745}
+  west-virginia: 162 findings, {'insurer lines': 1205806, 'hospital lines': 78589, 'cash lines': 4043}
+  new-jersey: 3534 findings, {'insurer lines': 8098342, 'hospital lines': 158233, 'cash lines': 7767}
+  massachusetts: 241 findings, {'insurer lines': 3983139, 'hospital lines': 86093, 'cash lines': 3596}
+  rhode-island: 130 findings, {'insurer lines': 786756, 'hospital lines': 10819, 'cash lines': 596}
+  vermont: 2728 findings, {'insurer lines': 389406, 'hospital lines': 11679, 'cash lines': 1309}
+  new-hampshire: 22 findings, {'insurer lines': 1102396, 'hospital lines': 35836, 'cash lines': 3117}
+  maine: 45 findings, {'insurer lines': 1063538, 'hospital lines': 25217, 'cash lines': 3482}
+  south-carolina: 722 findings, {'insurer lines': 5188746, 'cash lines': 3768, 'hospital lines': 87927}
+  washington: 301 findings, {'insurer lines': 7419784, 'hospital lines': 170469, 'cash lines': 6990}
+  oregon: 88 findings, {'insurer lines': 2911363, 'hospital lines': 226738, 'cash lines': 5999}
+  idaho: 111 findings, {'insurer lines': 1891043, 'hospital lines': 115009, 'cash lines': 2874}
+  utah: 158 findings, {'insurer lines': 1802148, 'hospital lines': 286609, 'cash lines': 3610}
+  alaska: 10 findings, {'insurer lines': 697180, 'hospital lines': 3198, 'cash lines': 1298}
+  nevada: 83 findings, {'insurer lines': 2636441, 'hospital lines': 52598, 'cash lines': 2049}
+  hawaii: 19 findings, {'insurer lines': 880586, 'hospital lines': 34887, 'cash lines': 1887}
+  wyoming: 8 findings, {'insurer lines': 859445, 'hospital lines': 52187, 'cash lines': 2691}
+  new-york: 16725 findings, {'insurer lines': 7577744, 'cash lines': 11004, 'hospital lines': 567823}
+  virginia: 515338 findings, {'insurer lines': 6440974, 'hospital lines': 72939, 'cash lines': 4762}
+  district-of-columbia: 128569 findings, {'insurer lines': 406731, 'hospital lines': 5430, 'cash lines': 746}
+  florida: 22933 findings, {'insurer lines': 8965875, 'hospital lines': 323988, 'cash lines': 15278}
+  wisconsin: 3342 findings, {'insurer lines': 3070349, 'hospital lines': 116493, 'cash lines': 12774}
+  los-angeles: 80480 findings, {'insurer lines': 8500069, 'hospital lines': 191165, 'cash lines': 9467}
+  san-diego-inland-empire: 42524 findings, {'insurer lines': 3566110, 'hospital lines': 74872, 'cash lines': 4531}
+  bay-area: 89919 findings, {'insurer lines': 3023539, 'hospital lines': 54093, 'cash lines': 4195}
+  sacramento-northern-california: 40497 findings, {'insurer lines': 1687544, 'hospital lines': 49656, 'cash lines': 4487}
+  central-california: 31450 findings, {'insurer lines': 2954275, 'hospital lines': 91645, 'cash lines': 5422}
+  new-york-city: 35271 findings, {'insurer lines': 3692768, 'hospital lines': 166280, 'cash lines': 2500}
+  long-island: 57728 findings, {'insurer lines': 1599098, 'hospital lines': 94532, 'cash lines': 434}
+  hudson-valley: 37528 findings, {'insurer lines': 956789, 'hospital lines': 41913, 'cash lines': 967}
+  western-new-york: 1877 findings, {'insurer lines': 424716, 'cash lines': 2889, 'hospital lines': 162567}
+  upstate-new-york: 1749 findings, {'insurer lines': 903870, 'hospital lines': 102442, 'cash lines': 4211}
+  south-florida: 11320 findings, {'insurer lines': 3102289, 'hospital lines': 141883, 'cash lines': 5137}
+  tampa-bay: 3780 findings, {'insurer lines': 1970266, 'hospital lines': 61846, 'cash lines': 3336}
+  central-florida: 2064 findings, {'insurer lines': 1769033, 'hospital lines': 35687, 'cash lines': 2316}
+  southwest-florida: 2212 findings, {'insurer lines': 652471, 'hospital lines': 12153, 'cash lines': 1054}
+  north-florida: 3167 findings, {'insurer lines': 1471597, 'hospital lines': 62616, 'cash lines': 2633}
+  chicago-area: 4355 findings, {'insurer lines': 8028935, 'hospital lines': 90237, 'cash lines': 5405}
+  central-southern-illinois: 633 findings, {'insurer lines': 2701166, 'hospital lines': 70606, 'cash lines': 8568}
+  philadelphia-area: 144 findings, {'insurer lines': 3226341, 'cash lines': 2469, 'hospital lines': 91044}
+  western-pennsylvania: 391 findings, {'insurer lines': 2743639, 'hospital lines': 124242, 'cash lines': 5574}
+  central-eastern-pennsylvania: 139 findings, {'insurer lines': 3127007, 'hospital lines': 64858, 'cash lines': 4465}
+  oakland-county: 44 findings, {'insurer lines': 1197587, 'hospital lines': 34165, 'cash lines': 692}
+  macomb-county: 2 findings, {'insurer lines': 488306, 'hospital lines': 10160, 'cash lines': 414}
+  detroit-wayne-county: 10 findings, {'insurer lines': 988133, 'hospital lines': 24690, 'cash lines': 1030}
+  ann-arbor-washtenaw: 3 findings, {'insurer lines': 243470, 'hospital lines': 25027, 'cash lines': 463}
+  west-michigan: 22 findings, {'insurer lines': 1116746, 'hospital lines': 56327, 'cash lines': 2294}
+  mid-northern-michigan: 112 findings, {'insurer lines': 2064491, 'hospital lines': 118820, 'cash lines': 6828}
+  st-louis-area: 279 findings, {'insurer lines': 2248999, 'hospital lines': 98250, 'cash lines': 1835}
+  kansas-city-area: 353 findings, {'insurer lines': 720804, 'hospital lines': 41399, 'cash lines': 1077}
+  rest-of-missouri: 464 findings, {'insurer lines': 2699128, 'hospital lines': 180718, 'cash lines': 4626}
+  denver-metro: 521 findings, {'insurer lines': 2976335, 'hospital lines': 33913, 'cash lines': 1682}
+  boulder-northern-colorado: 8 findings, {'insurer lines': 1003573, 'hospital lines': 17437, 'cash lines': 1083}
+  colorado-springs-pueblo: 92 findings, {'insurer lines': 1179201, 'hospital lines': 8403, 'cash lines': 435}
+  western-mountains-plains-colorado: 28 findings, {'insurer lines': 1232882, 'hospital lines': 20814, 'cash lines': 2251}
+  atlanta: 3205 findings, {'insurer lines': 3563732, 'hospital lines': 8471, 'cash lines': 902}
+  atlanta-north-west-suburbs: 5209 findings, {'insurer lines': 3560766, 'hospital lines': 7636, 'cash lines': 1027}
+  atlanta-south-east-suburbs: 2569 findings, {'insurer lines': 1394515, 'hospital lines': 3278, 'cash lines': 678}
+  north-middle-georgia: 15100 findings, {'insurer lines': 4443419, 'hospital lines': 32928, 'cash lines': 2508}
+  south-coastal-georgia: 4634 findings, {'insurer lines': 2346974, 'hospital lines': 10496, 'cash lines': 949}
+9003 distinct source links to check
+# Data accuracy audit, Layer 1: 2026-12-20
+
+Read-only rule checks on the deployed site (site/audit_rules.py). 107 areas, the 89 featured procedures; 565,941,678 insurer lines, 9,597,367 hospital-file lines, 416,384 cash lines checked in 88 min.
+
+**Critical findings: 1.** Launch gate not met.
+
+| Rule | Level | What | Findings | Areas |
+|---|---|---|---|---|
+| A1 | Major | provider's practice ZIP is in another state than the page (procedure pages leave them out; Price Finder lists them) | 37,992 | 17 |
+| A3 | Critical | hospital price file's own address is in another state than the page | 1 | 1 |
+| A3r | Review | hospital price file was filed under another hospital (same state; check the name shown) | 6 | 6 |
+| A3b | Major | page names a hospital differently than the hospital whose file it is | 2 | 1 |
+| A4 | Major | quarantined hospital file still has rows in the page data | 1,858 | 2 |
+| A9 | Critical | page's state guessed (slug not in the state list) | 0 | 0 |
+| B1 | Critical | insurer's rows link to another insurer's file host | 0 | 0 |
+| B2 | Major | network shows a code its own file doesn't list | 0 | 0 |
+| C1 | Critical | NPI fails the check digit | 0 | 0 |
+| C4 | Info | facility fee filed under an individual clinician (in the data; the pages' own filters keep it off the price lists) | 5,088,467 | 24 |
+| D1 | Info | $0, negative or filler-looking amount not flagged in the data (the pages' own filters keep these out of prices) | 128,967 | 56 |
+| D2 | Major | same amount on 5+ procedures for one place and network, not labeled flat | 392 | 9 |
+| D3 | Critical | hospital-file stay rate under $100 (a weight, not a price; reaches the pages) | 0 | 0 |
+| D3p | Info | hospital-file stay rate under $100 in the data (the page's own filter, /*DRGW, leaves it out) | 90 | 3 |
+| D3i | Info | insurer-file stay rate under $100 (the pages' low-rate filter drops these) | 138 | 8 |
+| D6 | Major | percent of charges above 100% | 54,819 | 68 |
+| E1 | Major | file date missing or unreadable | 312,586 | 50 |
+| E1s | Info | file date older than 183 days (page flags it) | 2,908,197 | 104 |
+| E2 | Critical | source link missing | 0 | 0 |
+| E4 | Major | source link dead | 415 | 0 |
+| F1 | Review | price moved more than 3x since the last audit | 0 | 0 |
+| F2 | Review | insurer's lines fell more than 25% since the last audit | 0 | 0 |
+| F3 | Review | page lost more than 10% of its providers since the last audit | 0 | 0 |
+
+Source links checked: 9,003 distinct; ok 6,808, blocked to robots 1,746, dead 415, other errors 34 (links.csv).
+
+Change since last audit: compared with 2026-12-16.
+
+History snapshot: storage history/published/2026-12-20/<area>/insurer.parquet and hospital.parquet (kept permanently).
+Full list: storage audit/2026-12-20/failures.csv.gz. Examples (up to 25 per rule and area): examples.csv. Per area: counts.csv.
