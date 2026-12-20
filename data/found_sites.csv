@@ -1,1 +1,6 @@
 ccn,name,city,state,type,domain,found_by,score,location,index_url,accepted
+103075,EXALT HEALTH REHABILITATION HOSPITAL LAKELAND,AUBURNDALE,FL,Inpatient Rehabilitation,exalthealth.com,sibling,100,"Exalt Health Rehabilitation Hospital, Lakeland",https://exalthealth.com/cms-hpt.txt,yes
+362022,"SELECT SPECIALTY HOSPITAL-COLUMBUS, INC",COLUMBUS,OH,Long-term,selectspecialtyhospitals.com,osm,96,Select Specialty Hospital - Columbus South,https://www.selectspecialtyhospitals.com/cms-hpt.txt,yes
+362037,SELECT SPECIALTY HOSPITAL COLUMBUS,COLUMBUS,OH,Long-term,selectspecialtyhospitals.com,osm,96,Select Specialty Hospital - Columbus South,https://www.selectspecialtyhospitals.com/cms-hpt.txt,yes
+423038,ENCOMPASS HEALTH REHABILITATION HOSPITAL IRMO LLC,IRMO,SC,Inpatient Rehabilitation,encompasshealth.com,chain,100,Encompass Health Rehabilitation Hospital of Irmo,https://encompasshealth.com/cms-hpt.txt,yes
+452111,BAYLOR SCOTT WHITE THE HEART HOSPITAL CORINTH,DENTON,TX,Long-term,bswhealth.com,osm,90,BAYLOR SCOTT & WHITE THE HEART HOSPITAL - DENTON,https://bswhealth.com/cms-hpt.txt,yes

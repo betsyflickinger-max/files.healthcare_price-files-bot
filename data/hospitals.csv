@@ -348,6 +348,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 033045,REUNION REHABILITATION HOSPITAL PEORIA LLC,PEORIA,AZ,Inpatient Rehabilitation,reunionrehabhospital.com,,,,,,osm 2026-10-10
 033046,CLEARSKY REHABILITATION HOSPITAL OF AVONDALE,AVONDALE,AZ,Inpatient Rehabilitation,clearskyhealth.com,,,,,,osm 2026-10-10
 033047,EXALT HEALTH REHABILITATION HOSPITAL SCOTTSDALE,SCOTTSDALE,AZ,Inpatient Rehabilitation,encompasshealth.com,,,,,,osm 2026-10-10
+033048,TUCSON REHABILITATION HOSPITAL,SOUTH TUCSON,AZ,Inpatient Rehabilitation,,,,,,,
 033302,PHOENIX CHILDREN'S HOSPITAL,PHOENIX,AZ,Childrens,phoenixchildrens.org,https://phoenixchildrens.pt.panaceainc.com/MRFDownload/phoenixchildrens/phoenixchildrens,raw/hospitals/2026-10/AZ/35b5f9287ed1_phoenixchildrens.zst,35b5f9287ed1722ae6e7bcd1e92571ce8f21753fa094be63617bd1683c46c229,14706368,2026-10-05/nat,
 034004,BANNER BEHAVIORAL HEALTH HOSPITAL,SCOTTSDALE,AZ,Psychiatric,,https://images.pricetransparency.healthcare/public-mrfs/banner/270036480_banner-behavioral-health-hospital_standardcharges.csv,raw/hospitals/2026-10/AZ/8d6ff6f15c59_270036480_banner-behavioral-health-hospital_standardcharges.csv.zst,8d6ff6f15c591e1fa5f81fe96be35108658e277a07109011cf2d526f04d7fb7a,9949196,2026-10-05/nat,
 034013,COLLEGE MEDICAL CENTER PHOENIX,PHOENIX,AZ,Psychiatric,cmcphoenix.com,https://cmcphoenix.com/331313844_college-medical-center-phoenix_standardcharges-3/,raw/hospitals/2026-10/AZ/a7e897b12389_331313844_college-medical-center-phoenix_standardcharges-3.zst,a7e897b12389d7a3cc0381ed42fa1584b88a35961ddb382c0c2eb2386dd5d616,830890,2026-10-08/fill11,
@@ -1191,6 +1192,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 103072,ENCOMPASS HEALTH REHABILITATION HOSPITAL OF LAKE W,LAKE WORTH,FL,Inpatient Rehabilitation,encompasshealth.com,,,,,,chain 2026-10-10
 103073,ENCOMPASS HEALTH REHABILITATION HOSPITAL OF ST PET,SAINT PETERSBURG,FL,Inpatient Rehabilitation,encompasshealth.com,,,,,,chain 2026-10-10
 103074,EXALT HEALTH REHABILITATION HOSPITAL WILDWOOD,WILDWOOD,FL,Inpatient Rehabilitation,exalthealth.com,,,,,,web 2026-10-14
+103075,EXALT HEALTH REHABILITATION HOSPITAL LAKELAND,AUBURNDALE,FL,Inpatient Rehabilitation,exalthealth.com,,,,,,sibling 2026-12-20
 103300,JOHNS HOPKINS ALL CHILDREN'S HOSPITAL,SAINT PETERSBURG,FL,Childrens,,https://jhm-web-assets.s3.amazonaws.com/hopkinsmedicine/prod/charge-fees/590683252_johns-hopkins-all-children-s-hospital_standardcharges.csv,,,,,web 2026-11-06
 103301,NICKLAUS CHILDREN'S HOSPITAL,MIAMI,FL,Childrens,nicklauschildrens.org,https://www.nicklauschildrens.org/NCH/media/docs/pdf/Finance/590638499_1871540237_nicklaus-childrens-hospital_standardcharges.zip,raw/hospitals/2026-10/FL/17489fe0205a_590638499_1871540237_nicklaus-childrens-hospital_standardcharges.zip.zst,17489fe0205a9ea1add4cd9a796e539335243abf0241b9157f1bcbc9c788f41d,1506596,2026-10-05/nat,web 2026-12-16
 103304,"NEMOURS CHILDRENS HOSPITAL, FLORIDA",ORLANDO,FL,Childrens,,https://www.nemours.org/content/dam/nemours/nemours-org/en/documents/590634433-1245520386_Nemours-Childrens-Hospital_standardcharges.csv,raw/hospitals/2026-10/FL/5f45eb9281af_590634433-1245520386_Nemours-Childrens-Hospital_standardcharges.csv.zst,5f45eb9281afd95c5fe6f4cfdc54480d7d6a13440bb812a5a84a0347a8e815db,46724664,2026-10-09/find,
@@ -4061,7 +4063,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 362016,"SELECT SPECIALTY HOSPITAL-NORTHEAST OHIO, INC",CANTON,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/43-1742017_Select_Specialty_Hospital-Canton_standardcharges.csv,,,,,web 2026-10-14
 362019,"SELECT SPECIALTY HOSPITAL-CINCINNATI, INC",CINCINNATI,OH,Long-term,selectspecialtyhospitals.com,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/31-1574892_Select_Specialty_Hospital-Cincinnati_standardcharges.csv,,,,,web 2026-12-16
 362020,KINDRED HOSPITAL LIMA,LIMA,OH,Long-term,kindredhospitals.com,,,,,,chain 2026-10-10
-362022,"SELECT SPECIALTY HOSPITAL-COLUMBUS, INC",COLUMBUS,OH,Long-term,,,,,,,
+362022,"SELECT SPECIALTY HOSPITAL-COLUMBUS, INC",COLUMBUS,OH,Long-term,selectspecialtyhospitals.com,,,,,,osm 2026-12-20
 362023,SELECT SPECIALTY HOSPITAL-BOARDMAN,BOARDMAN,OH,Long-term,selectspecialtyhospitals.com,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/88-1391845_Select_Specialty_Hospital-Boardman_standardcharges.csv,,,,,web 2026-12-16
 362026,SELECT SPECIALTY HOSPITAL- CLEVELAND FAIRHILL,CLEVELAND,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/81-1476363_Select_Specialty_Hospital-Cleveland_Fairhill_standardcharges.csv,,,,,web 2026-10-14
 362027,SELECT SPECIALTY HOSPITAL-AKRON,AKRON,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/26-3643089_Select_Specialty_Hospital-Akron_standardcharges.csv,,,,,web 2026-10-14
@@ -4070,7 +4072,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 362031,SELECT SPECIALTY HOSPITAL SOUTHEAST OHIO,NEWARK,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/03-0508537_Select_Specialty_Hospital-Southeast_Ohio_standardcharges.csv,,,,,web 2026-12-16
 362033,KINDRED HOSPITALS-DAYTON,DAYTON,OH,Long-term,kindredhospitals.com,,,,,,chain 2026-10-10
 362036,REGENCY HOSPITAL OF TOLEDO,SYLVANIA,OH,Long-term,,https://resources.selectmedical.com/Pricing-Transparency/critical-illness-recovery/20-3802570_Regency_Hospital_of_Toledo_standardcharges.csv,,,,,web 2026-10-14
-362037,SELECT SPECIALTY HOSPITAL COLUMBUS,COLUMBUS,OH,Long-term,,,,,,,
+362037,SELECT SPECIALTY HOSPITAL COLUMBUS,COLUMBUS,OH,Long-term,selectspecialtyhospitals.com,,,,,,osm 2026-12-20
 362038,ADVANCED SPECIALTY HOSPITAL OF TOLEDO,TOLEDO,OH,Long-term,advancedspecialtyhospital.com,,,,,,guess 2026-10-10
 363033,THE REHABILITATION INSTITUTE OF OHIO,DAYTON,OH,Inpatient Rehabilitation,,https://edge.sitecorecloud.io/encompasshee178-encompasshed9db-prodb258-07da/media/Project/EncompassHealth/encompasshealth/Files/1-price-transparency/270844718_The-Rehabilitation-Institute-of-Ohio-a-Joint-Venture-between-Premier-Health-and-Encompass-Health_standardcharges.csv,,,,,web 2026-10-14
 363034,ENCOMPASS HEALTH REHABILITATION HOSPITAL OF CINCIN,CINCINNATI,OH,Inpatient Rehabilitation,encompasshealth.com,,,,,,osm 2026-10-10
@@ -4699,6 +4701,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 423035,ENCOMPASS HEALTH REHABILITATION HOSPITAL GREENVILL,GREENVILLE,SC,Inpatient Rehabilitation,encompasshealth.com,,,,,,chain 2026-10-10
 423036,LEXINGTON REGIONAL REHABILITATION HOSPITAL,CAYCE,SC,Inpatient Rehabilitation,lxrrh.ernesthealth.com,,,,,,web 2026-10-14
 423037,ENCOMPASS HEALTH REHABILITATION HOSPITAL FORT MILL,FORT MILL,SC,Inpatient Rehabilitation,encompasshealth.com,,,,,,chain 2026-10-10
+423038,ENCOMPASS HEALTH REHABILITATION HOSPITAL IRMO LLC,IRMO,SC,Inpatient Rehabilitation,encompasshealth.com,,,,,,chain 2026-12-20
 423300,SHRINERS HOSPITALS FOR CHILDREN,GREENVILLE,SC,Childrens,,https://apim.services.craneware.com/api-pricing-transparency/api/public/c9cdb40cd7ee3f55ec6a0d0dc127827b/charges/mrf,,,,,held review Oct 19 (address match)
 424002,LIGHTHOUSE BEHAVIORAL HEALTH HOSPITAL,CONWAY,SC,Psychiatric,lighthousebehavioral.com,https://uhsfilecdn.eskycity.net/bh/203854241_lighthouse-bh_standardcharges.csv,,,,,web 2026-11-06
 424005,G WERBER BRYAN PSYCH HOSP,COLUMBIA,SC,Psychiatric,,,,,,,
@@ -5241,6 +5244,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 452106,WARM SPRINGS SPECIALTY HOSPITAL OF NEW BRAUNFELS,NEW BRAUNFELS,TX,Long-term,pamhealth.com,,,,,,osm 2026-10-10
 452107,CORNERSTONE HOSPITAL CONROE,CONROE,TX,Long-term,cornerstonehospitals.com,,,,,,web 2026-10-14
 452108,KINDRED HOSPITAL DALLAS CENTRAL,DALLAS,TX,Long-term,kindredhospitals.com,,,,,,osm 2026-10-10
+452111,BAYLOR SCOTT WHITE THE HEART HOSPITAL CORINTH,DENTON,TX,Long-term,bswhealth.com,,,,,,osm 2026-12-20
 452114,ATRIUM MEDICAL CENTER,STAFFORD,TX,Long-term,atriummedicalcenter.com,,,,,,osm 2026-10-10
 452118,HOUSTON METHODIST CONTINUING CARE HOSPITAL,KATY,TX,Long-term,houstonmethodist.org,,,,,,guess 2026-10-10
 452121,CONTINUECARE HOSPITAL AT MEDICAL CENTER ODESSA,ODESSA,TX,Long-term,,https://secure.claraprice.net/price-transparency/ASDK-1730316198477/machine-readable,,,,,web 2026-10-14
@@ -5485,6 +5489,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 743031,HORIZON MEDICAL CENTER OF MCKINNEY LLC,MC KINNEY,TX,Inpatient Rehabilitation,,https://horizonrehabhospital.com/wp-content/uploads/2026/03/991436833_horizon-medical-center-of-mckinney_standardcharges.csv,,,,,web 2026-10-14
 743032,CLEARSKY REHABILITATION HOSPITAL OF ROCKWALL COUNT,HEATH,TX,Inpatient Rehabilitation,clearskyhealth.com,,,,,,web 2026-10-14
 743035,REHABILITATION HOSPITAL OF AMARILLO,AMARILLO,TX,Inpatient Rehabilitation,encompasshealth.com,,,,,,web 2026-10-14
+743038,BAYLOR SCOTT & WHITE INSTITUTE FOR REHABILITATION,TEMPLE,TX,Inpatient Rehabilitation,,,,,,,
 460001,INTERMOUNTAIN HEALTH UTAH VALLEY HOSPITAL,PROVO,UT,Acute Care Hospitals,intermountainhealthcare.org,https://intermountainhealthcare.org/-/media/files/intermountain-health/locations/hospital-prices/942854057_utah-valley-hospital_standardcharges.ashx,,,,,
 460003,HOLY CROSS HOSPITAL - SALT LAKE,SALT LAKE CITY,UT,Acute Care Hospitals,mountain.commonspirit.org,https://csdam.widen.net/content/ap4lf1fhgd/original/621795214-1043915523_catholic-health-initiatives-colorado_standardcharges.csv,raw/hospitals/2026-10/UT/e7cfb57f2cce_621795214-1043915523_catholic-health-initiatives-colorado_standardcharges.csv.zst,e7cfb57f2cce4091dbc7ffcd684989aa0b0d43a9be5f8663dfe4a43b27d1eabf,729270670,2026-10-05/nat,
 460004,INTERMOUNTAIN HEALTH MCKAY-DEE HOSPITAL,OGDEN,UT,Acute Care Hospitals,intermountainhealthcare.org,https://intermountainhealthcare.org/-/media/files/intermountain-health/locations/hospital-prices/942854057_mckaydee-hospital-center_standardcharges.ashx,,,,,
