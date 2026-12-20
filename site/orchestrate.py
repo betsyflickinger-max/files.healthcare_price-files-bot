@@ -83,7 +83,7 @@ def ls(p): return [o['Key'] for pg in s3.get_paginator('list_objects_v2').pagina
 def do(method, path, body=None):
     req = urllib.request.Request('https://api.digitalocean.com/v2' + path, method=method, data=json.dumps(body).encode() if body else None,
                                  headers={'Authorization': 'Bearer ' + E['DIGITALOCEAN_TOKEN'], 'Content-Type': 'application/json'})
-    options = {'timeout': 30} if path == '/customers/my/balance' else {}
+    options = {'timeout': 30} if path.startswith(('/customers/my/balance', '/sizes?')) else {}
     with urllib.request.urlopen(req, **options) as r:
         return json.loads(r.read() or b'{}')
 def droplets(): return do('GET', '/droplets?per_page=200')['droplets']
@@ -137,20 +137,44 @@ RUN
 chmod +x /root/run.sh
 setsid nohup /root/run.sh < /dev/null > /root/run.out 2>&1 &
 """
+def machine_size(slug):
+    import build_safety
+    # One complete snapshot per short-lived orchestration process.
+    global _size_inventory
+    if _size_inventory is None:
+        _size_inventory = build_safety.catalog(lambda path: do('GET', path))
+    item = _size_inventory[slug]
+    build_safety.price(item['price_hourly'])
+    return item
+
+
+_size_inventory = None
+
+
 def launch(role, size, script, env):
     reason = rental_block()
     if reason:
         log('No new machines:', reason)
         return False
+    import build_safety
+    if BID.startswith('st') and '-' in BID:
+        reason = build_safety.admission(BID.split('-', 1)[0][2:] or 's7')
+        if reason:
+            log('No new machines:', reason)
+            return False
+    try:
+        item = machine_size(size)
+        offered = item['regions']
+        if item.get('available') is not True or not isinstance(offered, list) or not offered:
+            raise ValueError('unavailable size')
+    except Exception as exc:
+        log('No new machines: size or price unavailable', type(exc).__name__)
+        return False
     name = f'upfront-site-{BID}-{role}'
     ud = userdata(script, dict(env, ROLE=role))
     if 'SCOPE_BATCH' in env and len(ud.encode()) > 65536:
         raise RuntimeError('Versioned batch exceeds startup limit. No launch attempted.')
-    # Nov 3, 2026: m-8vcpu-64gb-intel is only offered in nyc2/sfo2, so every launch in REGIONS failed quietly (Washington's
-    # 64 GB test, and the NY/CA/FL big-memory machines). After REGIONS, try every region that actually offers the size.
-    try: offered = next((z['regions'] for z in do('GET', '/sizes?per_page=200')['sizes'] if z['slug'] == size and z.get('available')), [])
-    except Exception: offered = []
-    for region in REGIONS + [r for r in offered if r not in REGIONS]:
+    for region in [r for r in REGIONS if r in offered] + [r for r in offered if r not in REGIONS]:
         try:
             d = do('POST', '/droplets', {'name': name, 'region': region, 'size': size, 'image': 'ubuntu-24-04-x64', 'user_data': ud, 'tags': ['site-build'], 'monitoring': True})
             log('launched', name, region, d['droplet']['id']); return True

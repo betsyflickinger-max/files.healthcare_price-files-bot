@@ -94,11 +94,11 @@ def test_state_pause_requires_explicit_release():
     import os
     import time
     from types import SimpleNamespace
-    path = ROOT / 'site/orchestrate_states.py'
+    path = ROOT / 'site/build_safety.py'
     hold = json.loads((path.parent / 'month_hold.json').read_text())
     assert hold['hold'] and not hold['release_by'] and len(set(hold['pause_scopes'])) == 13
-    f = functions('site/orchestrate_states.py', ['month_hold'], os=os, time=time,
+    f = functions('site/build_safety.py', ['month_hold'], os=os, time=time,
                   __file__=str(path), json=json, O=SimpleNamespace(BID='st-2027-01'))
     assert f['month_hold']() == ['files-first']
-    f['__file__'] = str(ROOT / 'missing' / 'orchestrate_states.py')
+    f['__file__'] = str(ROOT / 'missing' / 'build_safety.py')
     assert f['month_hold']()
