@@ -24,6 +24,7 @@ EARLY = MONTH < FIRST   # the four cities were built by hand: a forced run build
 os.environ['BUILD'] = 'tx-' + MONTH + ('-metros' if EARLY else '')   # orchestrate.py names machines, logs and the bundle after BUILD
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import orchestrate as O
+import split_receipts as receipts
 from orchestrate import B, s3, log, exists, getj, putj, ls, ensure, free_slots, issue
 from city_page import CITIES, STATE_OF
 
@@ -133,12 +134,23 @@ def main():
         if busy and not force: log(busy, 'Texas insurer files still being read; waiting'); return
         if free_slots() < 2: log('not enough free machines; waiting'); return
         O.bundle()
-        st.update(stage='split', started=time.strftime('%Y-%m-%d %H:%M'))
+        st.update(stage='split', receipt_version=2, started=time.strftime('%Y-%m-%d %H:%M'))
         try: st['fieldrules'] = time.strftime('%Y-%m-%d') if json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_defaults.json'))).get('fieldrules') else False   # Nov 4 (every_code.py FIELDRULES; the date is the expiry cutoff)
         except Exception: st['fieldrules'] = False
     if st['stage'] == 'split':
-        sz = sizes('data/tx/rates/')
-        done = {k.rsplit('/', 1)[1][:-5] for k in ls('data/tx/metro/_done/')}
+        if st.get('receipt_version') == 2:
+            scope = 'data/scope/tx_npis_all.parquet'
+            sz, done, review = receipts.inspect(
+                s3, B, st, 'data/tx/', 'data/tx/metro/_done/', scope, lambda t: True)
+            _, rdone, rest_review = receipts.inspect(
+                s3, B, st, 'data/tx/metro/rest/', 'data/tx/metro/_done_rest/', scope, sz.__contains__)
+            review.update({'rest/' + t: reason for t, reason in rest_review.items()})
+            if receipts.hold(st, review, log):
+                return putj(SP + 'state.json', st)
+        else:  # Running builds retain the original receipt policy.
+            sz = sizes('data/tx/rates/')
+            done = {k.rsplit('/', 1)[1][:-5] for k in ls('data/tx/metro/_done/')}
+            rdone = {k.rsplit('/', 1)[1][:-5] for k in ls('data/tx/metro/_done_rest/')}
         todo = sorted((t for t in sz if t not in done), key=lambda t: -sz[t])
         if 'split_jobs' not in st:   # fixed once, biggest tables spread across the machines
             jobs = [[] for _ in range(min(SPLIT_MACHINES, max(1, len(todo))))]
@@ -148,7 +160,6 @@ def main():
         for i, job in enumerate(st['split_jobs']):
             left = [t for t in job if t not in done]
             ensure(st, f'split-{i + 1}', SIZE, RUN_SPLIT, dict(TABLES=','.join(job), MEM='24GB', THREADS='8', WORK='/d'), not left)
-        rdone = {k.rsplit('/', 1)[1][:-5] for k in ls('data/tx/metro/_done_rest/')}
         rleft = [t for t in st.get('rest_job', []) if t not in rdone]
         if st.get('rest_job'):
             ensure(st, 'split-rest', SIZE, RUN_SPLIT, dict(SRC='rest', TABLES=','.join(st['rest_job']), MEM='24GB', THREADS='8', WORK='/d'), not rleft)
