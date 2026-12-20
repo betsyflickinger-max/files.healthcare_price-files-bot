@@ -14,10 +14,12 @@ import io
 import re
 import sys
 import zipfile
+import tempfile
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pyarrow.compute as pc
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bot"))
@@ -41,35 +43,76 @@ def main():
     states = {x.strip().upper() for x in sys.argv[1].split(",") if x.strip()}
     label = sys.argv[2].lower() if len(sys.argv) > 2 and sys.argv[2].strip() else "_".join(sorted(states)).lower()
     st = ",".join(sorted(states))
-    page = requests.get(INDEX, timeout=60).text
-    names = re.findall(r"NPPES_Data_Dissemination_[A-Za-z]+_\d{4}_V2\.zip", page)
+    if not states:
+        raise ValueError("No states requested")
+    response = requests.get(INDEX, timeout=60)
+    response.raise_for_status()
+    names = re.findall(r"NPPES_Data_Dissemination_[A-Za-z]+_\d{4}_V2\.zip", response.text)
     if not names:
-        # Oct 22, 2026: the NPPES download page said "down for maintenance until further notice" and listed no files
-        # (the files themselves returned 404). Build from the NPI Registry API instead (insurers/npi_api.py), and leave
-        # lists that already exist alone: they came from the full NPPES file, which also has deactivated NPIs.
-        return from_api(states, label, st)
+        # Search pagination cannot prove complete coverage, even after subdividing names.
+        raise RuntimeError("Monthly NPPES download unavailable. No scope changed.")
     name = names[0]
     url = f"https://download.cms.gov/nppes/{name}"
-    zp = Path("nppes.zip")
-    print("downloading", url, flush=True)
-    with requests.get(url, stream=True, timeout=600) as r:
-        r.raise_for_status()
-        with open(zp, "wb") as f:
-            for ch in r.iter_content(16 << 20):
-                f.write(ch)
-    z = zipfile.ZipFile(zp)
-    main_csv = next(n for n in z.namelist() if re.match(r"npidata_pfile_\d+-\d+\.csv$", n))
-    rows = {k: [] for k in ("npi", "entity_type", "name", "credential", "taxonomy_1", "address", "city", "zip5", "phone", "deactivated", "state", "reactivated", "npi_status")}
+    out = Path(f"{label}_npis_all.parquet")
+    with tempfile.TemporaryDirectory(dir=".") as folder:
+        zp = Path(folder) / "nppes.zip"
+        with requests.get(url, stream=True, timeout=600) as r:
+            r.raise_for_status()
+            with zp.open("wb") as f:
+                for chunk in r.iter_content(16 << 20):
+                    f.write(chunk)
+        seen, kept = build_monthly(zp, states, out)
+    s3, b = store.r2()
+    key = f"data/scope/{out.name}"
+    s3.upload_file(str(out), b, key)
+    s3.put_object(Bucket=b, Key=key + ".source.txt", Body=f"{url}\n{seen} NPIs read, {kept} in {st}\n".encode())
+    print(f"done: {kept:,} {st} providers of {seen:,} -> R2 {key} (from {name})")
+
+
+FIELDS = ("npi", "entity_type", "name", "credential", "taxonomy_1", "address",
+          "city", "zip5", "phone", "deactivated", "state", "reactivated", "npi_status")
+
+
+def build_monthly(archive, states, out):
+    """Build locally, verifying the complete file before replacing any output."""
+    states = {s.strip().upper() for s in states if s.strip()}
+    if not states:
+        raise ValueError("No states requested")
+    out = Path(out)
+    schema = pa.schema([(key, pa.string()) for key in FIELDS])
+    with tempfile.TemporaryDirectory(dir=out.parent) as folder:
+        candidate = Path(folder) / "candidate.parquet"
+        with zipfile.ZipFile(archive) as z:
+            files = [n for n in z.namelist() if re.fullmatch(r"npidata_pfile_\d+-\d+\.csv", n)]
+            if len(files) != 1:
+                raise ValueError("Expected one monthly provider file")
+            with z.open(files[0]) as fb, pq.ParquetWriter(candidate, schema, compression="zstd") as writer:
+                seen, kept = _stream(fb, states, writer, schema)
+        check = pq.read_table(candidate, columns=["npi", "state"])
+        if set(check["state"].unique().to_pylist()) != states:
+            raise ValueError("Requested state missing from monthly file")
+        if len(check) != kept or pc.count_distinct(check["npi"]).as_py() != kept:
+            raise ValueError("Provider count mismatch or duplicate NPI")
+        candidate.replace(out)
+    return seen, kept
+
+
+def _stream(fb, states, writer, schema):
+    rows = {k: [] for k in FIELDS}
     seen = kept = 0
-    with z.open(main_csv) as fb:
-        rd = csv.reader(io.TextIOWrapper(fb, encoding="utf-8", errors="replace", newline=""))
+    with io.TextIOWrapper(fb, encoding="utf-8-sig", errors="replace", newline="") as text:
+        rd = csv.reader(text, strict=True)
         hdr = next(rd)
         ix = {k: hdr.index(v) for k, v in COLS.items()}
         for row in rd:
+            if len(row) != len(hdr):
+                raise ValueError("Malformed monthly provider row")
             seen += 1
             pst = row[ix["state"]].strip().upper()
             if pst not in states:
                 continue
+            if not row[ix["npi"]].strip():
+                raise ValueError("Provider identifier missing")
             kept += 1
             org = row[ix["org"]].strip()
             rows["npi"].append(row[ix["npi"]])
@@ -85,48 +128,12 @@ def main():
             rows["reactivated"].append(row[ix["reactivated"]] or None)
             rows["npi_status"].append(status(rows["deactivated"][-1], rows["reactivated"][-1]))
             rows["state"].append(pst)
-            if seen % 1_000_000 == 0:
-                print(f"  {seen:,} read, {kept:,} in {st}", flush=True)
-    out = Path(f"{label}_npis_all.parquet")
-    pq.write_table(pa.table({k: pa.array(v, pa.string()) for k, v in rows.items()}), out, compression="zstd")
-    s3, b = store.r2()
-    key = f"data/scope/{out.name}"
-    s3.upload_file(str(out), b, key)
-    s3.put_object(Bucket=b, Key=key + ".source.txt", Body=f"{url}\n{seen} NPIs read, {kept} in {st}\n".encode())
-    print(f"done: {kept:,} {st} providers of {seen:,} -> R2 {key} (from {name})")
-
-
-def from_api(states, label, st):
-    import npi_api
-    s3, b = store.r2()
-    key = f"data/scope/{label}_npis_all.parquet"
-    try:
-        s3.head_object(Bucket=b, Key=key)
-        print(f"NPPES file not available; {key} already exists (from NPPES), kept as is")
-        return
-    except Exception as exc:
-        if not store.missing(exc):
-            raise
-    pre = Path(__file__).resolve().parent.parent / "data" / "scope_prebuilt" / f"{label}_npis_all.parquet"
-    if pre.exists():   # Oct 22, 2026: built with insurers/npi_api.py elsewhere (GitHub's runners were throttled) and committed
-        s3.upload_file(str(pre), b, key)
-        src = pre.with_suffix(".source.txt")
-        s3.put_object(Bucket=b, Key=key + ".source.txt",
-                      Body=(src.read_text() if src.exists() else "NPI Registry API, built outside GitHub\n").encode())
-        print(f"done: uploaded the prebuilt {pre.name} -> R2 {key}")
-        return
-    print(f"NPPES file not available (download page down); building {st} from the NPI Registry API", flush=True)
-    rows, info = npi_api.build(states)
-    if not rows["npi"] or set(rows["state"]) != states:
-        raise RuntimeError("Incomplete registry coverage, no scope uploaded")
-    out = Path(f"{label}_npis_all.parquet")
-    pq.write_table(pa.table({k: pa.array(v, pa.string()) for k, v in rows.items()}), out, compression="zstd")
-    s3.upload_file(str(out), b, key)
-    note = (f"{npi_api.API} (NPI Registry API; the NPPES download page was down)\n{len(rows['npi'])} active NPIs in {st}; "
-            f"{info['requests']} API requests; {len(info['still_full'])} searches still at the 1,200 cap; "
-            f"{len(info['failed'])} searches failed after retries: {info['failed'][:10]}\n")
-    s3.put_object(Bucket=b, Key=key + ".source.txt", Body=note.encode())
-    print(f"done: {len(rows['npi']):,} {st} providers -> R2 {key} (NPI Registry API)")
+            if kept % 65536 == 0:
+                writer.write_table(pa.table(rows, schema=schema))
+                rows = {k: [] for k in FIELDS}
+        if rows["npi"]:
+            writer.write_table(pa.table(rows, schema=schema))
+    return seen, kept
 
 
 if __name__ == "__main__":
