@@ -13,6 +13,8 @@ SCOPE=s7 (Oct 13, 2026): split the first national batch (data/s7/) by the provid
 data/s7/state/<state slug>/rates|membership/<table>.parquet, done markers data/s7/state/_done/<table>.json. Same filters.
 Env: R2_*; TABLES (comma list of table names without .parquet) or ALL=1; [SRC=rest]; [SCOPE=s7|nc]; MEM; THREADS; WORK."""
 import json, os, sys, time, glob, shutil, duckdb, boto3
+import split_receipts as receipts
+from botocore.exceptions import ClientError
 E = os.environ
 B = E.get('R2_BUCKET', 'upfrontdfwdata')
 s3 = boto3.client('s3', endpoint_url=(os.environ.get("STORAGE_ENDPOINT") or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"), aws_access_key_id=E['R2_ACCESS_KEY_ID'],
@@ -48,12 +50,42 @@ METRO = AREA if REST else f"""case when z between '770' and '775' then 'houston'
   when z between '786' and '787' then 'austin' when z between '798' and '799' then 'el-paso'
   when (z between '750' and '753') or (z between '760' and '762') then 'dfw' else {AREA} end"""
 if ST: METRO = 'case st ' + ' '.join(f"when '{k}' then '{v}'" for k, v in STATES.items()) + " else 'dfw' end"   # 'dfw' = dropped
-s3.download_file(B, f'data/scope/{SC}_npis_all.parquet' if ST else 'data/scope/tx_npis_all.parquet', f'{W}/npis.parquet')
+scope_key = f'data/scope/{SC}_npis_all.parquet' if ST else 'data/scope/tx_npis_all.parquet'
+scope_id = receipts.head(s3, B, scope_key)
+s3.download_file(B, scope_key, f'{W}/npis.parquet')
+
+
+def sources(table):
+    return [receipts.head(s3, B, prefix + table + '.parquet') for prefix in (RIN, MIN)] + [receipts.head(s3, B, scope_key)]
+
+
+def check_inputs(table, expected):
+    if sources(table) != expected:
+        raise RuntimeError('Split inputs changed: ' + table)
+
+
 allt = [k.rsplit('/', 1)[1][:-8] for k, _ in sorted(ls(RIN), key=lambda x: -x[1]) if k.endswith('.parquet')]
 tables = allt if E.get('ALL') else [t for t in E['TABLES'].split(',') if t]
 for t in tables:
-    try: s3.head_object(Bucket=B, Key=f'{DONE}{t}.json'); print('skip', t, flush=True); continue
-    except Exception: pass
+    try:
+        inputs = sources(t)
+    except ClientError as exc:
+        if exc.response['Error']['Code'] not in ('NoSuchKey', '404', 'NotFound'):
+            raise
+        print('missing split input, no receipt written:', t, flush=True)
+        continue
+    if inputs[-1] != scope_id:
+        raise RuntimeError('Provider list changed during split')
+    status = receipts.read_marker(s3, B, f'{DONE}{t}.json', t, inputs)
+    if status in ('current', 'legacy'):
+        print('skip', status, t, flush=True)
+        continue
+    # A reviewed replay is bound to one exact input set. Schedulers do not set this.
+    repair = E.get('SPLIT_REPAIR')
+    if repair and (len(tables) != 1 or repair != receipts.fingerprint(inputs)):
+        raise RuntimeError('Repair approval does not match this input set')
+    if status == 'invalid' or (status != 'missing' and not repair):
+        raise RuntimeError(f'Split requires review: {t} ({status})')
     t0 = time.time(); src = f'{W}/in.parquet'
     # Oct 24, 2026: the job list is fixed when a build starts; a table replaced since then (newer file, new name) used to
     # crash the machine on its first missing table, 3 times, so n5 (NY CA VA DC FL WI) split nothing and its build failed
@@ -75,24 +107,23 @@ for t in tables:
       to '{out}' (format parquet, compression zstd, partition_by (metro), overwrite_or_ignore)""")
     n_in = c.execute(f"select sum(row_group_num_rows) from (select distinct row_group_id, row_group_num_rows from parquet_metadata('{src}'))").fetchone()[0]
     os.remove(src)
-    have_m = True
-    try: s3.download_file(B, f'{MIN}{t}.parquet', f'{W}/mem.parquet')
-    except Exception: have_m = False
-    stats = dict(table=t, rows_in=n_in, metros={})
+    s3.download_file(B, f'{MIN}{t}.parquet', f'{W}/mem.parquet')
+    check_inputs(t, inputs)
+    stats = dict(table=t, rows_in=n_in or 0, metros={}, receipt_version=2, inputs=inputs)
     for d in sorted(glob.glob(f'{out}/metro=*')):
         mt = d.rsplit('=', 1)[1]
         c.execute(f"copy (select * exclude (metro) from read_parquet('{d}/*.parquet')) to '{W}/one.parquet' (format parquet, compression zstd)")
         n = c.execute(f"select count(*) from read_parquet('{W}/one.parquet')").fetchone()[0]
         s3.upload_file(f'{W}/one.parquet', B, f'{OUTD}{mt}/rates/{t}.parquet')
-        if have_m:
-            c.execute(f"copy (select x.* from read_parquet('{W}/mem.parquet') x join m using (npi) where m.metro = '{mt}') to '{W}/onem.parquet' (format parquet, compression zstd)")
-            s3.upload_file(f'{W}/onem.parquet', B, f'{OUTD}{mt}/membership/{t}.parquet')
+        c.execute(f"copy (select x.* from read_parquet('{W}/mem.parquet') x join m using (npi) where m.metro = '{mt}') to '{W}/onem.parquet' (format parquet, compression zstd)")
+        s3.upload_file(f'{W}/onem.parquet', B, f'{OUTD}{mt}/membership/{t}.parquet')
         stats['metros'][mt] = n
     c.close(); shutil.rmtree(out, ignore_errors=True)
     for f in ('one', 'onem', 'mem'):
         if os.path.exists(f'{W}/{f}.parquet'): os.remove(f'{W}/{f}.parquet')
     stats['minutes'] = round((time.time() - t0) / 60, 1)
     if REST and sum(stats['metros'].values()) != n_in: stats['note'] = 'rows out differ from rows in (a provider with ZIPs in two areas is in both)'
+    check_inputs(t, inputs)
     s3.put_object(Bucket=B, Key=f'{DONE}{t}.json', Body=json.dumps(stats).encode())
     print(json.dumps(stats), flush=True)
 print('ALL DONE', flush=True)

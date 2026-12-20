@@ -39,6 +39,7 @@ except Exception: pass
 PAGES_WF = 'state-pages.yml' if SCOPE == 's7' else f'{SCOPE}-pages.yml' if SCOPE in ('nc', 'ct') else 'state-builds.yml'   # Oct 18: shared schedule
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import orchestrate as O
+import split_receipts as receipts
 from orchestrate import B, s3, log, exists, getj, putj, ls, ensure, free_slots
 
 E = os.environ
@@ -636,7 +637,7 @@ def main():
             putj('bot/fleet/build_wants_room.json', {'build': O.BID, 'at': time.time()})
             log('not enough free machines; waiting (asked the insurer reader to leave room)'); return putj(SP + 'state.json', st)
         O.bundle()
-        st.update(stage='split', started=time.strftime('%Y-%m-%d %H:%M'))
+        st.update(stage='split', receipt_version=2, started=time.strftime('%Y-%m-%d %H:%M'))
         # Oct 19, 2026 (Betsy OK'd): the standard way to build a state, fixed when the build starts so a build in flight keeps
         # its mode (site/build_defaults.json): practice view, big batches sized up front, one big-memory machine per state
         st['practice'] = bool(build_defaults().get('practice')) and not UPDATE
@@ -645,13 +646,21 @@ def main():
         # per state (base_rules), so the networks it adds follow the same rules as the build they merge into.
         st['fieldrules'] = time.strftime('%Y-%m-%d') if build_defaults().get('fieldrules') and not UPDATE else False
     if st['stage'] == 'split':
-        sz = sizes(f'data/{SCOPE}/rates/')
-        done = {k.rsplit('/', 1)[1][:-5] for k in ls(f'data/{SCOPE}/state/_done/')}
         # Oct 18, 2026 (Betsy OK'd): an update build splits only its own tables. Before, it split every table not split yet,
         # so st-2026-10c (CO/MO Anthem) spent hours on GA_POHMMED0000, a 44 GB table it doesn't use. Other tables wait for a
         # build that needs them (or a full rebuild).
         need = update_tables()
         def use(t): return (need is None or t in need) and not page_skip(t)   # Nov 1: pages_skip.json tables aren't split either
+        if st.get('receipt_version') == 2:
+            sz, done, review = receipts.inspect(
+                s3, B, st, f'data/{SCOPE}/', f'data/{SCOPE}/state/_done/',
+                f'data/scope/{SCOPE}_npis_all.parquet', use)
+            if receipts.hold(st, review, log):
+                open('/tmp/st_waiting', 'w').write('split review')
+                return putj(SP + 'state.json', st)
+        else:  # Running builds retain their original worker bundle and scheduling policy.
+            sz = sizes(f'data/{SCOPE}/rates/')
+            done = {k.rsplit('/', 1)[1][:-5] for k in ls(f'data/{SCOPE}/state/_done/')}
         if need is not None or PAGE_SKIP:
             todo_all = [t for t in sz if t not in done]
             todo_all and log('not splitting', len([t for t in todo_all if not use(t)]), 'tables this build does not use')
@@ -688,6 +697,10 @@ def main():
             ensure(st, role, SIZE, RUN_SPLIT, dict(SCOPE=SCOPE, TABLES=','.join(job), MEM='24GB', THREADS='8', WORK='/d'), finished)
             busy += not finished
         log(len(todo), 'of', len(sz), SCOPE, 'tables left to split')
+        if not busy and todo and st.get('receipt_version') == 2:
+            receipts.hold(st, {t: 'unfinished split' for t in todo}, log)
+            open('/tmp/st_waiting', 'w').write('split review')
+            return putj(SP + 'state.json', st)
         if not busy:
             st['split_failed'] = todo
             st['providers'] = state_npis()
