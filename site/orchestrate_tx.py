@@ -137,6 +137,7 @@ def main():
         st.update(stage='split', receipt_version=2, started=time.strftime('%Y-%m-%d %H:%M'))
         try: st['fieldrules'] = time.strftime('%Y-%m-%d') if json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_defaults.json'))).get('fieldrules') else False   # Nov 4 (every_code.py FIELDRULES; the date is the expiry cutoff)
         except Exception: st['fieldrules'] = False
+        if E.get('NETWORK_TRACE') == '1': st['network_trace'] = '1'
     if st['stage'] == 'split':
         if st.get('receipt_version') == 2:
             scope = 'data/scope/tx_npis_all.parquet'
@@ -188,6 +189,7 @@ def main():
                 env = dict(RATES=f'data/tx/metro/{m}/rates/', NPIS=f'data/tx/metro/{m}/npis.parquet', TOUT=tout(m), OUTP=f'{SP}{m}-c{i + 1}/',
                            WK=f"work/every-tx/{m}/v{MONTH.replace('-', '')}/", ACACHE=f'work/every-tx/{m}/Acache/', NOXPART='1', ACLAIM='1',
                            PIECE_GB='0.4', MAXPIECES='3', THREADS='6', MEM='18GB', WORK='/d', ASTART=str(i * 5), BSTART=str(i * 256 // n), **w)
+                if st.get('network_trace') == '1': env['NETWORK_TRACE'] = '1'
                 if st.get('fieldrules'): env['FIELDRULES'] = st['fieldrules'] if isinstance(st['fieldrules'], str) else '1'
                 ensure(st, f'{m}-c{i + 1}', SIZE_BIG if w is FAST else SIZE, O.RUN_INS, env, False)
         log('metros still building:', ', '.join(left) or 'none')

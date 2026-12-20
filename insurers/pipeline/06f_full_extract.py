@@ -119,11 +119,16 @@ def stream_to_parquet(cmd, dest, consts, audit_dir=None):
     if audit_dir is not None:
         env.update(MRF_EXCLUSIONS=str(audit_dir / "excluded.json"), MRF_COUNTS=str(audit_dir / "counts.json"))
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, env=env)
+    columns = COLS + (["price_reference_map","price_network"] if env.get("NETWORK_TRACE")=="1" else [])
     reader = pcsv.open_csv(p.stdout, read_options=pcsv.ReadOptions(block_size=16 << 20),
                            # names like BCBSTX's sometimes contain a line break (quoted by mrfrows)
                            parse_options=pcsv.ParseOptions(newlines_in_values=True),
-                           convert_options=pcsv.ConvertOptions(column_types={c: pa.string() for c in COLS},
+                           convert_options=pcsv.ConvertOptions(column_types={c: pa.string() for c in columns},
                                                                strings_can_be_null=False))
+    if env.get("NETWORK_TRACE")=="1" and not {"price_reference_map","price_network"} <= set(reader.schema.names):
+        p.kill()
+        p.wait()
+        raise RuntimeError("Reader did not supply price references")
     tmpdest = Path(str(dest) + ".part")
     # Parquet compression runs on its own thread so it overlaps with CSV parsing (pyarrow releases the GIL).
     q, err, state = queue.Queue(maxsize=4), [], {"writer": None}
@@ -178,7 +183,7 @@ def stream_to_parquet(cmd, dest, consts, audit_dir=None):
         tmpdest.replace(dest)
     else:  # Oct 15, 2026: a file with no prices for anyone in this area (e.g. a Houston-only network read for DFW) gets an
         # empty table with the usual columns, so it is recorded as read with 0 rows instead of failing three times
-        names = ["reporting_entity_name", "file_label", "last_updated_on"] + [c for c in COLS if c != "description"] + \
+        names = ["reporting_entity_name", "file_label", "last_updated_on"] + [c for c in columns if c != "description"] + \
                 ["source_file", "source_url", "checked_on"]
         names.append("negotiated_rate_text")   # Oct 31, 2026: same columns and types as a table with prices
         pq.write_table(pa.table({c: pa.array([], pa.float64() if c == "negotiated_rate" else pa.string()) for c in names}),
@@ -235,10 +240,13 @@ def extract(path, ctx):
                     continue
             nets = pr.get("network_name") or []
             nets = [nets] if isinstance(nets, str) else nets
+            trace = ""
+            if os.getenv("NETWORK_TRACE") == "1":
+                trace = "\t" + json.dumps(nets, ensure_ascii=True)
             hit = False
             for n, tt, t, biz in s6.groups_in_scope(groups, npis):
                 t = t.replace("-", "")
-                rm.write(f"{pr.get('provider_group_id')}\t{n}\t{t}\t{tt}\n")
+                rm.write(f"{pr.get('provider_group_id')}\t{n}\t{t}\t{tt}{trace}\n")
                 m = members.setdefault((n, t), {"tin_type": tt, "biz": biz, "nets": set()})
                 m["nets"].update(x for x in nets if x)
                 hit = True
