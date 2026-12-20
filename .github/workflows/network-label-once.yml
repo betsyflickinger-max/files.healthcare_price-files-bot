@@ -1,0 +1,175 @@
+name: Single-use Price Finder label correction
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/network-label-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: network-label-once
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install boto3==1.35.36
+      - name: Verify bundle and deploy under the shared lock
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          B2_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '12'
+        shell: python
+        run: |
+          """Apply one digest-pinned, private Price Finder release. No rebuild or mirror."""
+          import hashlib, json, os, shutil, subprocess, sys, tarfile, time, urllib.request
+          from pathlib import Path
+
+          import boto3
+
+          sys.path.insert(0, 'site')
+          import deploy_lock as lock
+          import pages_spill, network_labels
+
+          BASE = '40906b9e8f430270abc6d6d51a33f40c01fa2bca8faa8d981089d12184140fda'
+          OLD = '818b8de4-ca75-41e8-b3b8-c208a77bfaf8'
+          EXPECTED = '4f3d8aa4ce3e01b8ce63a96cf5897d6c795c4f131eee54d7c01150ee9fd5abb6'
+          KEY = 'site/deploy/current.tgz'
+          env = dict(os.environ)
+          for name in ('STORAGE_ENDPOINT','STORAGE_REGION','B2_BUCKET','B2_ID','B2_KEY',
+                       'CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN'):
+              env[name] = ''.join(env.get(name, '').split())
+          project = 'upfront-dfw-preview'
+
+
+          def require(test):
+              if not test:
+                  raise RuntimeError('Release guard failed')
+
+
+          def digest(path):
+              with open(path, 'rb') as f:
+                  return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+          def cloud(path='', method='GET'):
+              url = 'https://api.cloudflare.com/client/v4/accounts/' + env['CLOUDFLARE_ACCOUNT_ID']
+              req = urllib.request.Request(url + '/pages/projects/' + project + path, method=method,
+                                           headers={'Authorization':'Bearer ' + env['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req, timeout=30) as f:
+                  return json.load(f)['result']
+
+
+          def current():
+              return cloud()['canonical_deployment']['id']
+
+
+          def stage(root):
+              changed = {}
+              for glob in ('site/price-finder/index.html', 'site/*/price-finder/index.html'):
+                  for page in root.glob(glob):
+                      if network_labels.apply(page):
+                          require(page.stat().st_size < 25 * 1024**2)
+                          changed[page.relative_to(root).as_posix()] = digest(page)
+              require(len(changed) == 13)
+              require(hashlib.sha256(json.dumps(changed, sort_keys=True).encode()).hexdigest() == EXPECTED)
+              return changed
+
+
+          def view(root, dest, files):
+              # Keep the previous spill boundary exactly. No writes to shared rate or procedure objects.
+              require((root/'functions/costs/[[path]].js').is_file())
+              shutil.copytree(root/'functions', dest/'functions')
+              count = 0
+              for p in (root/'site').rglob('*'):
+                  if p.is_file() and not pages_spill.PAGE.match(p.relative_to(root/'site').as_posix()):
+                      target = dest / p.relative_to(root)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      os.link(p, target)
+                      count += 1
+              require(0 < count < 20000 and all((dest/k).is_file() for k in files))
+
+
+          def main():
+              require(env['STORAGE_ENDPOINT'].startswith('https://') and 'backblazeb2.com' in env['STORAGE_ENDPOINT'])
+              s = boto3.client('s3', endpoint_url=env['STORAGE_ENDPOINT'], region_name=env['STORAGE_REGION'],
+                               aws_access_key_id=env['B2_ID'], aws_secret_access_key=env['B2_KEY'])
+              b = env['B2_BUCKET']
+              def etag():
+                  return s.head_object(Bucket=b, Key=KEY)['ETag']
+              def idle():
+                  require(current() == OLD and etag() == original)
+                  require(all(d['latest_stage']['status'] in ('success','failure','canceled','skipped')
+                              for d in cloud('/deployments?env=production&per_page=5')))
+              original = etag()
+              idle()
+              root = Path('bundle')
+              s.download_file(b, KEY, 'old.tgz')
+              require(digest('old.tgz') == BASE)
+              with tarfile.open('old.tgz') as t:
+                  t.extractall(root, filter='data')
+              changed = stage(root)
+              view(root, Path('publish'), changed)
+              with tarfile.open('new.tgz','w:gz',compresslevel=6) as t:
+                  for p in sorted(root.iterdir()):
+                      t.add(p, arcname='./'+p.name)
+              print('Prepared 13 verified pages', flush=True)
+              # Fail closed on all lock read errors except an absent object.
+              from botocore.exceptions import ClientError
+              def read():
+                  try:
+                      return json.loads(s.get_object(Bucket=b,Key=lock.KEY)['Body'].read())
+                  except ClientError as e:
+                      if e.response['Error']['Code'] == 'NoSuchKey':
+                          return None
+                      raise
+              lock._read = read
+              token = lock.acquire(s, b, 'network label correction', wait_min=0)
+              try:
+                  idle()
+                  require(read()['token'] == token)
+                  clean = {k:env[k] for k in ('HOME','PATH','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GITHUB_SHA')}
+                  clean.update(WRANGLER_SEND_METRICS='false',CI='true')
+                  result = subprocess.run(['npx','--yes','wrangler@3.114.0','pages','deploy','site',
+                                           '--project-name',project,'--branch','main','--commit-dirty=true',
+                                           '--commit-hash',env['GITHUB_SHA']],cwd='publish',env=clean,capture_output=True)
+                  require(result.returncode == 0)
+                  for _ in range(30):
+                      d = cloud()['canonical_deployment']
+                      if d['id'] != OLD:
+                          break
+                      time.sleep(4)
+                  require(d['id'] != OLD and d['deployment_trigger']['metadata']['commit_hash'] == env['GITHUB_SHA']
+                          and d['latest_stage']['status'] == 'success')
+                  try:
+                      require(read()['token'] == token and etag() == original and current() == d['id'])
+                      s.upload_file('new.tgz', b, KEY, ExtraArgs={'Metadata': {'release-sha256': digest('new.tgz')}})
+                      head = s.head_object(Bucket=b,Key=KEY)
+                      require(head['ContentLength'] == Path('new.tgz').stat().st_size and head['Metadata']['release-sha256'] == digest('new.tgz'))
+                  except Exception:
+                      if etag() == original and current() == d['id'] and read()['token'] == token:
+                          cloud('/deployments/' + OLD + '/rollback', 'POST')
+                      raise
+                  print('Published and saved 13 pages')
+              finally:
+                  lock.release()
+
+
+          if __name__ == '__main__':
+              main()

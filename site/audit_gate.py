@@ -43,6 +43,8 @@ def check(page, slug, path, prefixes, s3=None, B=None):
         protected = slug in recovery.AREAS and s3 is not None
         if protected:
             recovery.prepare(staged, slug, prefixes['t'], s3, B, Path(page).parent)
+        import network_labels
+        relabeled = network_labels.apply(staged)
         shutil.copy(staged, dst)
         a = {'slug': slug, 'path': path}
         r = ar.audit_area((site, a, False, snap, None, {'t': prefixes.get('t'), 'h': prefixes.get('h')}))
@@ -96,7 +98,7 @@ def check(page, slug, path, prefixes, s3=None, B=None):
                                          r.get('publication_index') or [], crit)
             except Exception as exc:
                 print('  ledger observation unavailable:', type(exc).__name__, flush=True)
-        if protected and ok:
+        if (protected or relabeled) and ok:
             shutil.copyfile(staged, page)
         return ok, msg, (snap if os.path.isdir(os.path.join(snap, slug)) else None)
     except Exception:
