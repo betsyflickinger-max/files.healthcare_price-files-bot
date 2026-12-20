@@ -55,7 +55,10 @@ jobs:
           DIGEST = '3c307adc9da2e63a618c31e0cd4397131a526a670b684fdec37d27743b0c09e0'
           KEY = 'site/deploy/current.tgz'
           FILES = {'site/' + s + '/price-finder/index.html' for s in ('tennessee','wisconsin','hawaii')}
-          env = os.environ
+          env = dict(os.environ)
+          for name in ('STORAGE_ENDPOINT','STORAGE_REGION','B2_BUCKET','B2_ID','B2_KEY',
+                       'CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN','R_ID','R_KEY','R_BUCKET'):
+              env[name] = ''.join(env.get(name, '').split())
           project = 'upfront-dfw-preview'
 
 
