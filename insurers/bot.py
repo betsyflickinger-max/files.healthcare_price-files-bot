@@ -36,7 +36,7 @@ import store  # noqa: E402
 
 P = "bot/insurers/"
 SCOPES = {  # name: (state prefix in R2, provider list, where tables go)
-    "dfw": ("bot/insurers/", "data/2026-09-29/dfw_npis_all.parquet", "data/full/"),
+    "dfw": ("bot/insurers/", "reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet", "data/full/"),
     "tx": ("bot/insurers/tx/", "data/scope/tx_npis_all.parquet", "data/tx/"),
     # first national batch: TN, CO, OK, AL, MS, MO, GA in one provider list ("Build provider list" with TN,CO,OK,AL,MS,MO,GA and s7)
     "s7": ("bot/insurers/s7/", "data/scope/s7_npis_all.parquet", "data/s7/"),

@@ -344,7 +344,7 @@ if E.get('ACLAIM'):
     log('A all', len(TAGS), 'tables restored from a fresh listing')
 if E.get('STOPA'): log('STOPA'); sys.exit(0)
 # ---------- lookups ----------
-s3.download_file(B, E.get('NPIS', 'data/2026-09-29/dfw_npis_all.parquet'), str(D / 'npis.parquet'), Config=TC)
+s3.download_file(B, E.get('NPIS', 'reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet'), str(D / 'npis.parquet'), Config=TC)
 s3.download_file(B, 'site/site_codes.csv', str(D / 'site_codes.csv'))
 # Oct 19, 2026: zip5 too, for each provider's state (4th field of D.fac below)
 NP = {r[0]: r[1:] for r in con.execute(f"select npi, entity_type, name, credential, taxonomy_1, city, zip5 from '{D}/npis.parquet'").fetchall()}

@@ -158,7 +158,7 @@ class Store:
                 return {}
             slug = area['slug']
             if slug == 'dfw':
-                keys = ['data/2026-09-29/dfw_npis_all.parquet']
+                keys = ['reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet']
             elif slug in STATES:
                 scopes = ['s7', 'nc', 'ct']
                 try:

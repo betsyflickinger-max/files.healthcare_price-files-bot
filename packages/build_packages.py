@@ -12,7 +12,7 @@ and the file's date. Definitions: packages/packages.csv.
 
 Outputs: R2 data/packages/<yyyy-mm>/dfw.parquet (one row per package x network x facility),
          reports/packages/<yyyy-mm>.md (summary for review; not on the site yet).
-Run: python packages/build_packages.py [--rates data/full/rates/] [--npis data/2026-09-29/dfw_npis_all.parquet]
+Run: python packages/build_packages.py [--rates data/full/rates/] [--npis reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet]
 """
 import argparse
 import csv
@@ -74,7 +74,7 @@ def medicare_billers(codes, state="TX"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rates", default="data/full/rates/")
-    ap.add_argument("--npis", default="data/2026-09-29/dfw_npis_all.parquet")
+    ap.add_argument("--npis", default="reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet")
     ap.add_argument("--area", default="dfw")
     ap.add_argument("--reuse", action="store_true", help="use this month's saved price rows instead of re-reading every table")
     a = ap.parse_args()

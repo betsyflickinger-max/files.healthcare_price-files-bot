@@ -103,7 +103,7 @@ def medicare_hosp(code):
 _cur = f"site/every/{get_text('site/every/CURRENT')}/"
 MARKETS = {"DFW": {"name": "Dallas–Fort Worth", "state": "TX", "hidx": DFW["hosp"], "h": _cur + "h/"}}
 AREAS = {"DFW": {"name": "Dallas–Fort Worth", "npis": _cur + "npis.json", "fac": DFW["fac"],   # every live area's provider list
-                 "registry": "data/2026-09-29/dfw_npis_all.parquet"}}
+                 "registry": "reference/publisher/7a2ad8ad2fc6ba59e15d78f9e61db08797164a49453ceaf2ab5d8ab593b2446e/scope.parquet"}}
 for slug, (name, *_rest) in CP.CITIES.items():
     key, st = OLDKEY.get(slug, slug), CP.STATE_OF.get(slug, "TX")
     months = sorted(d for d in ls(f"{CP.root(slug)}{slug}/", dirs=True) if exists(d + "embed.json"))
