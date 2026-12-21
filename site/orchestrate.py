@@ -295,7 +295,7 @@ def main():
         st.update(stage='build1', started=time.strftime('%Y-%m-%d %H:%M'), hosp_changed=len(todo), hosp_total=len(jobs))
         try: st['fieldrules'] = time.strftime('%Y-%m-%d') if json.load(open(os.path.join(HERE, 'build_defaults.json'))).get('fieldrules') and not REBUILD else False   # Nov 4 (every_code.py FIELDRULES; the date is the expiry cutoff)
         except Exception: st['fieldrules'] = False
-        st['components'] = 2 if st['fieldrules'] else 0
+        st['components'] = 3 if st['fieldrules'] else 0
         if E.get('NETWORK_TRACE') == '1' and not REBUILD: st['network_trace'] = '1'
         log(len(todo), 'of', len(jobs), 'hospital files changed')
     if st['stage'] == 'build1':

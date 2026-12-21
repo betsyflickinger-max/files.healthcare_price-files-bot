@@ -624,7 +624,7 @@ def main():
         # the build's date, the cutoff for expired rates on every machine. An update build takes its base build's setting
         # per state (base_rules), so the networks it adds follow the same rules as the build they merge into.
         st['fieldrules'] = time.strftime('%Y-%m-%d') if build_defaults().get('fieldrules') and not UPDATE else False
-        st['components'] = 2 if st['fieldrules'] else 0
+        st['components'] = 3 if st['fieldrules'] else 0
     if st['stage'] == 'split':
         # Oct 18, 2026 (Betsy OK'd): an update build splits only its own tables. Before, it split every table not split yet,
         # so st-2026-10c (CO/MO Anthem) spent hours on GA_POHMMED0000, a 44 GB table it doesn't use. Other tables wait for a
