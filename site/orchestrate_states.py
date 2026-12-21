@@ -159,6 +159,7 @@ def base_rules(st, slug):
             base = (pre + fr.strip('/') + '/') if fr else next((m for m in reversed(ms) if exists(m + 'embed.json')), None)
             settings = (getj(base + 'build_env.json', {}) or {}).get('env', {}) if base else {}
             br[slug] = settings.get('FIELDRULES', '')
+            st.setdefault('base_components', {})[slug] = settings.get('COMPONENT_RULES') == '1'
             st.setdefault('base_network_trace', {})[slug] = settings.get('NETWORK_TRACE') == '1'
         except Exception as e:
             log('base build rules not read for', slug, repr(e)[:120]); return ''
@@ -623,6 +624,7 @@ def main():
         # the build's date, the cutoff for expired rates on every machine. An update build takes its base build's setting
         # per state (base_rules), so the networks it adds follow the same rules as the build they merge into.
         st['fieldrules'] = time.strftime('%Y-%m-%d') if build_defaults().get('fieldrules') and not UPDATE else False
+        st['components'] = bool(st['fieldrules'])
     if st['stage'] == 'split':
         # Oct 18, 2026 (Betsy OK'd): an update build splits only its own tables. Before, it split every table not split yet,
         # so st-2026-10c (CO/MO Anthem) spent hours on GA_POHMMED0000, a 44 GB table it doesn't use. Other tables wait for a
@@ -723,6 +725,8 @@ def main():
                 env['LABEL_TABLES_KEY'] = label_tables(st)
                 fr_ = base_rules(st, slug) if UPDATE else st.get('fieldrules')
                 trace = st.get('base_network_trace', {}).get(slug, False) if UPDATE else st.get('network_trace') == '1'
+                components = st.get('base_components', {}).get(slug) if UPDATE else st.get('components')
+                if components: env['COMPONENT_RULES'] = '1'
                 if trace: env['NETWORK_TRACE'] = '1'
                 if fr_: env['FIELDRULES'] = fr_ if isinstance(fr_, str) else '1'
                 if common_first() and not UPDATE:   # Oct 18: common codes first (priority list + DRGs, the rest listed as coming)

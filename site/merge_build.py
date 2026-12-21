@@ -205,6 +205,10 @@ def main():
     if be.get('price_selection') or ae.get('price_selection'):
         raise ValueError('Versioned selections require a new full build')
     bn, an = gj(BASE + 'npis.json'), gj(ADD + 'npis.json')
+    # Only updates replace networks. Carry-forward preserves prior codes
+    # with their prior labels until each code is rebuilt.
+    if be.get('component_rules') != ae.get('component_rules'):
+        raise ValueError('Incompatible component fee rules')
     P = plan(be, bn, ae, an)
     prac_check(be, ae, BASE, ADD)
     rep_names = [P['nets'][i] for i in P['replaced']]
