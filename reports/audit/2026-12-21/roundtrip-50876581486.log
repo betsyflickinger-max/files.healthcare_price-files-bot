@@ -1,0 +1,220 @@
+reading the deployed site...
+  dfw: 12 insurer lines, 4 hospital-file lines sampled
+  el-paso: 12 insurer lines, 4 hospital-file lines sampled
+  austin: 12 insurer lines, 4 hospital-file lines sampled
+  san-antonio: 12 insurer lines, 4 hospital-file lines sampled
+  houston: 12 insurer lines, 4 hospital-file lines sampled
+  mcallen: 12 insurer lines, 4 hospital-file lines sampled
+  killeen-temple: 12 insurer lines, 4 hospital-file lines sampled
+  brownsville-harlingen: 12 insurer lines, 4 hospital-file lines sampled
+  corpus-christi: 12 insurer lines, 4 hospital-file lines sampled
+  beaumont-port-arthur: 12 insurer lines, 4 hospital-file lines sampled
+  lubbock: 12 insurer lines, 4 hospital-file lines sampled
+  waco: 12 insurer lines, 4 hospital-file lines sampled
+  longview: 12 insurer lines, 4 hospital-file lines sampled
+  college-station-bryan: 12 insurer lines, 4 hospital-file lines sampled
+  amarillo: 12 insurer lines, 4 hospital-file lines sampled
+  tyler: 12 insurer lines, 4 hospital-file lines sampled
+  abilene: 12 insurer lines, 4 hospital-file lines sampled
+  midland: 12 insurer lines, 4 hospital-file lines sampled
+  odessa: 12 insurer lines, 4 hospital-file lines sampled
+  wichita-falls: 12 insurer lines, 4 hospital-file lines sampled
+  texarkana: 12 insurer lines, 4 hospital-file lines sampled
+  san-angelo: 12 insurer lines, 4 hospital-file lines sampled
+  victoria: 12 insurer lines, 4 hospital-file lines sampled
+  small-towns: 12 insurer lines, 4 hospital-file lines sampled
+  tennessee: 12 insurer lines, 4 hospital-file lines sampled
+  oklahoma: 12 insurer lines, 4 hospital-file lines sampled
+  alabama: 12 insurer lines, 4 hospital-file lines sampled
+  mississippi: 12 insurer lines, 4 hospital-file lines sampled
+  north-carolina: 12 insurer lines, 4 hospital-file lines sampled
+  connecticut: 12 insurer lines, 4 hospital-file lines sampled
+  illinois: 12 insurer lines, 4 hospital-file lines sampled
+  arkansas: 12 insurer lines, 4 hospital-file lines sampled
+  maryland: 12 insurer lines, 4 hospital-file lines sampled
+  new-mexico: 12 insurer lines, 4 hospital-file lines sampled
+  montana: 12 insurer lines, 4 hospital-file lines sampled
+  louisiana: 12 insurer lines, 4 hospital-file lines sampled
+  indiana: 12 insurer lines, 4 hospital-file lines sampled
+  kentucky: 12 insurer lines, 4 hospital-file lines sampled
+  ohio: 12 insurer lines, 4 hospital-file lines sampled
+  arizona: 12 insurer lines, 4 hospital-file lines sampled
+  north-dakota: 12 insurer lines, 4 hospital-file lines sampled
+  south-dakota: 12 insurer lines, 4 hospital-file lines sampled
+  iowa: 12 insurer lines, 4 hospital-file lines sampled
+  minnesota: 12 insurer lines, 4 hospital-file lines sampled
+  nebraska: 12 insurer lines, 4 hospital-file lines sampled
+  kansas: 12 insurer lines, 4 hospital-file lines sampled
+  pennsylvania: 12 insurer lines, 4 hospital-file lines sampled
+  delaware: 12 insurer lines, 4 hospital-file lines sampled
+  west-virginia: 12 insurer lines, 4 hospital-file lines sampled
+  new-jersey: 12 insurer lines, 4 hospital-file lines sampled
+  massachusetts: 12 insurer lines, 4 hospital-file lines sampled
+  rhode-island: 12 insurer lines, 4 hospital-file lines sampled
+  vermont: 12 insurer lines, 4 hospital-file lines sampled
+  new-hampshire: 12 insurer lines, 4 hospital-file lines sampled
+  maine: 12 insurer lines, 4 hospital-file lines sampled
+  south-carolina: 12 insurer lines, 4 hospital-file lines sampled
+  washington: 12 insurer lines, 4 hospital-file lines sampled
+  oregon: 12 insurer lines, 4 hospital-file lines sampled
+  idaho: 12 insurer lines, 4 hospital-file lines sampled
+  utah: 12 insurer lines, 4 hospital-file lines sampled
+  alaska: 12 insurer lines, 4 hospital-file lines sampled
+  nevada: 12 insurer lines, 4 hospital-file lines sampled
+  hawaii: 12 insurer lines, 4 hospital-file lines sampled
+  wyoming: 12 insurer lines, 4 hospital-file lines sampled
+  new-york: 12 insurer lines, 4 hospital-file lines sampled
+  virginia: 12 insurer lines, 4 hospital-file lines sampled
+  district-of-columbia: 12 insurer lines, 4 hospital-file lines sampled
+  florida: 12 insurer lines, 4 hospital-file lines sampled
+  wisconsin: 12 insurer lines, 4 hospital-file lines sampled
+  los-angeles: 12 insurer lines, 4 hospital-file lines sampled
+  san-diego-inland-empire: 12 insurer lines, 4 hospital-file lines sampled
+  bay-area: 12 insurer lines, 4 hospital-file lines sampled
+  sacramento-northern-california: 12 insurer lines, 4 hospital-file lines sampled
+  central-california: 12 insurer lines, 4 hospital-file lines sampled
+  new-york-city: 12 insurer lines, 4 hospital-file lines sampled
+  long-island: 12 insurer lines, 4 hospital-file lines sampled
+  hudson-valley: 12 insurer lines, 4 hospital-file lines sampled
+  western-new-york: 12 insurer lines, 4 hospital-file lines sampled
+  upstate-new-york: 12 insurer lines, 4 hospital-file lines sampled
+  south-florida: 12 insurer lines, 4 hospital-file lines sampled
+  tampa-bay: 12 insurer lines, 4 hospital-file lines sampled
+  central-florida: 12 insurer lines, 4 hospital-file lines sampled
+  southwest-florida: 12 insurer lines, 4 hospital-file lines sampled
+  north-florida: 12 insurer lines, 4 hospital-file lines sampled
+  chicago-area: 12 insurer lines, 4 hospital-file lines sampled
+  central-southern-illinois: 12 insurer lines, 4 hospital-file lines sampled
+  philadelphia-area: 12 insurer lines, 4 hospital-file lines sampled
+  western-pennsylvania: 12 insurer lines, 4 hospital-file lines sampled
+  central-eastern-pennsylvania: 12 insurer lines, 4 hospital-file lines sampled
+  oakland-county: 12 insurer lines, 4 hospital-file lines sampled
+  macomb-county: 12 insurer lines, 4 hospital-file lines sampled
+  detroit-wayne-county: 12 insurer lines, 4 hospital-file lines sampled
+  ann-arbor-washtenaw: 12 insurer lines, 4 hospital-file lines sampled
+  west-michigan: 12 insurer lines, 4 hospital-file lines sampled
+  mid-northern-michigan: 12 insurer lines, 4 hospital-file lines sampled
+  st-louis-area: 12 insurer lines, 4 hospital-file lines sampled
+  kansas-city-area: 12 insurer lines, 4 hospital-file lines sampled
+  rest-of-missouri: 12 insurer lines, 4 hospital-file lines sampled
+  denver-metro: 12 insurer lines, 4 hospital-file lines sampled
+  boulder-northern-colorado: 12 insurer lines, 4 hospital-file lines sampled
+  colorado-springs-pueblo: 12 insurer lines, 4 hospital-file lines sampled
+  western-mountains-plains-colorado: 12 insurer lines, 4 hospital-file lines sampled
+  atlanta: 12 insurer lines, 4 hospital-file lines sampled
+  atlanta-north-west-suburbs: 12 insurer lines, 4 hospital-file lines sampled
+  atlanta-south-east-suburbs: 12 insurer lines, 4 hospital-file lines sampled
+  north-middle-georgia: 12 insurer lines, 4 hospital-file lines sampled
+  south-coastal-georgia: 12 insurer lines, 4 hospital-file lines sampled
+1284 insurer lines and 428 hospital-file lines sampled
+  table 2026-09-30_000005044_in-network-rates_25_of_25: 1 sampled lines, 2 source rows (0.0 GB)
+  table 2026-10_415_63B0_in-network-rates: 1 sampled lines, 2 source rows (0.0 GB)
+  table 2026-10_362_52G0_in-network-rates_04_of_04: 1 sampled lines, 2 source rows (0.0 GB)
+  table 2026-10_362_52G0_in-network-rates_02_of_04: 2 sampled lines, 8 source rows (0.0 GB)
+  table 2026-10_590_10G0_in-network-rates_2_of_2: 1 sampled lines, 2 source rows (0.0 GB)
+  table 20261001-oscar-070-in-network: 2 sampled lines, 4 source rows (0.0 GB)
+  table 20261001-oscar-066-in-network: 1 sampled lines, 2 source rows (0.0 GB)
+  table 2026-10-08_providence-health-plan_KAPCC000001N_in-network-rates: 1 sampled lines, 36 source rows (0.0 GB)
+  table 2026-10-01_BLUEPRINTHEALTH_BCBSNE: 1 sampled lines, 2 source rows (0.1 GB)
+  table 2026-10-01_bluecross_EC_in-network-rates_1_of_1: 1 sampled lines, 4 source rows (0.1 GB)
+  table 2026-12_250_31H0_in-network-rates: 1 sampled lines, 4 source rows (0.1 GB)
+  table part-00185-tid-2303779325164631027-0036ed4d-b91c-4e35-86ce-aa26a0fa4f17-53042-43.c000: 1 sampled lines, 2 source rows (0.1 GB)
+  table 2026-10_250_31H0_in-network-rates: 2 sampled lines, 12 source rows (0.1 GB)
+  table 2026-10-27_centene-management-company-llc_ambetter-pa_in-network: 1 sampled lines, 6 source rows (0.2 GB)
+  table 2026-09-25_000005233_in-network-rates_02_of_10: 1 sampled lines, 24 source rows (0.2 GB)
+  table 2026-10_290_37B0_in-network-rates: 1 sampled lines, 4 source rows (0.2 GB)
+  table 2026-09-01_260446321PMA_Blue-Cross-Blue-Shield-of-Arizona: 1 sampled lines, 4 source rows (0.2 GB)
+  table INN_COMMERCIAL_HMO_2026-09-27: 1 sampled lines, 6 source rows (0.3 GB)
+  table 2026-09-14_Blue-Cross-and-Blue-Shield-of-Illinois_HMO-Illinois_in-network-rates: 1 sampled lines, 2 source rows (0.3 GB)
+  table 2026-10_690_08Q0_in-network-rates_9_of_35: 1 sampled lines, 10 source rows (0.4 GB)
+  table 2026-09-14_Blue-Cross-and-Blue-Shield-of-Illinois_Blue-Advantage-HMO_in-network-rates: 2 sampled lines, 48 source rows (0.3 GB)
+  table 2026-10_690_08D0_in-network-rates_9_of_35: 1 sampled lines, 6 source rows (0.4 GB)
+  table 2026-12_290_37B0_in-network-rates: 2 sampled lines, 8 source rows (0.2 GB)
+  table 2026-10-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_Blue-Advantage-PPO_in-network-rates: 1 sampled lines, 2 source rows (0.4 GB)
+  table 2026-10-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_BlueSolutions-PPO_in-network-rates: 1 sampled lines, 2 source rows (0.4 GB)
+  table FloridaBlue_BCI_in-network-rates: 3 sampled lines, 25 source rows (0.4 GB)
+  table 2026-10-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_BlueOptions-PPO_in-network-rates: 1 sampled lines, 6 source rows (0.5 GB)
+  table 2026-10_121_16P0_in-network-rates: 1 sampled lines, 4 source rows (0.4 GB)
+  table 2026-10-01_bluecross_AI_in-network-rates_1_of_1: 1 sampled lines, 2 source rows (0.5 GB)
+  table FloridaBlue_IBO_in-network-rates: 3 sampled lines, 15 source rows (0.5 GB)
+  table 2026-09-25_000005307_in-network-rates_06_of_11: 1 sampled lines, 6 source rows (0.6 GB)
+  table 2026-09-25_000005307_in-network-rates_05_of_11: 1 sampled lines, 12 source rows (0.6 GB)
+  table 2026-10-01_bluecross_ST_in-network-rates_1_of_1: 2 sampled lines, 18 source rows (0.5 GB)
+  table FloridaBlue_BCR_in-network-rates: 5 sampled lines, 36 source rows (0.5 GB)
+  table 2026-09-25_000005300_in-network-rates_03_of_09: 1 sampled lines, 12 source rows (0.7 GB)
+  table 2026-09-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_Blue-Advantage-PPO_in-network-rates: 1 sampled lines, 9 source rows (0.7 GB)
+  table 2026-09-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_BlueSolutions-PPO_in-network-rates: 1 sampled lines, 3 source rows (0.7 GB)
+  table 2026-10-01_cigna-health-life-insurance-company_north-carolina-hmo_in-network-rates: 1 sampled lines, 4 source rows (0.7 GB)
+  table 2026-10_370_BDA1_in-network-rates: 4 sampled lines, 304 source rows (0.7 GB)
+  table 2026-09-14_Blue-Cross-and-Blue-Shield-of-Oklahoma_Blue-Preferred-PPO_in-network-rates: 1 sampled lines, 6 source rows (0.7 GB)
+  table 2026-09-25_000005303_in-network-rates_07_of_09: 1 sampled lines, 20 source rows (0.9 GB)
+  table 2026-10_590_10P0_in-network-rates_1_of_2: 1 sampled lines, 2 source rows (0.9 GB)
+  table 2026-10-08_HOMETOWN-HEALTH-PLAN_110103-A-1-STEEL-INC-EPO-GOLD-PLUS_in-network-rates: 1 sampled lines, 2 source rows (0.9 GB)
+  table 2026-12_271_35E0_in-network-rates_5_of_6: 1 sampled lines, 10 source rows (0.9 GB)
+  table 2026-10_590_10G0_in-network-rates_1_of_2: 1 sampled lines, 2 source rows (1.0 GB)
+  table 2026-09-28_centene-management-company-llc_ambetter-mi_in-network: 2 sampled lines, 16 source rows (0.9 GB)
+  table 149354-in-network-rates: 2 sampled lines, 32 source rows (0.9 GB)
+  table 2026-12_690_08B0_in-network-rates_14_of_35: 1 sampled lines, 6 source rows (1.0 GB)
+  table 2026-09-03_mountain-health-co-op_9917_in-network-rates: 1 sampled lines, 12 source rows (1.0 GB)
+  table NV_JBNPMED0001: 1 sampled lines, 2 source rows (1.0 GB)
+  table 2026-10_690_08B0_in-network-rates_14_of_35: 1 sampled lines, 8 source rows (1.0 GB)
+  table 2026-09-30_000005031_in-network-rates_05_of_24: 1 sampled lines, 8 source rows (1.0 GB)
+  table 2026-09-13_51_in-network-rates: 1 sampled lines, 2 source rows (1.0 GB)
+  table 2026-09-30_000005031_in-network-rates_21_of_24: 1 sampled lines, 38 source rows (1.1 GB)
+  table 2026-10_690_08B0_in-network-rates_15_of_35: 1 sampled lines, 4 source rows (1.2 GB)
+  table 2026-10-05_curative_in-network-rates_004-of-006: 1 sampled lines, 2 source rows (1.2 GB)
+  table 2026-10_271_35E0_in-network-rates_3_of_6: 1 sampled lines, 18 source rows (1.9 GB)
+  table 2026-09-28_alliant-health-plans_in-network-rates-group_hoa: 1 sampled lines, 4 source rows (2.1 GB)
+  table caresource_HIXKY_nonspecific_in-network-rates: 1 sampled lines, 2 source rows (2.4 GB)
+  table 2026-07-12_Horizon-BCBSNJ_MANAGED-CARE-Horizon-Healthcare-Services-Inc_AEPO_in-network-rates_1_of_1: 1 sampled lines, 4 source rows (2.1 GB)
+  table 2026-08-22_A00008_ffs_in-network: 3 sampled lines, 24 source rows (2.0 GB)
+  table 2026-12_271_35E0_in-network-rates_1_of_6: 1 sampled lines, 2 source rows (2.5 GB)
+  table 2026-10-01_cigna-health-life-insurance-company_florida-connect_in-network-rates: 1 sampled lines, 8 source rows (2.1 GB)
+  table 2026-12_271_35B0_in-network-rates_3_of_6: 1 sampled lines, 14 source rows (2.7 GB)
+  table 2026-10_425_61B0_in-network-rates_9_of_10: 1 sampled lines, 24 source rows (2.4 GB)
+  table 2026-10_051_06B0_in-network-rates_3_of_5: 1 sampled lines, 2 source rows (2.9 GB)
+  table 2026-10_131_17B0_in-network-rates_8_of_31: 1 sampled lines, 4 source rows (4.5 GB)
+  table 2026-10-01_WMK_I_PLAN3_13C0_Wellmark: 1 sampled lines, 6 source rows (3.9 GB)
+  table 2026-09-01_53901NBR_Blue-Cross-Blue-Shield-of-Arizona: 1 sampled lines, 2 source rows (4.6 GB)
+  table IN_HXCBMED0000_04_04: 1 sampled lines, 8 source rows (4.7 GB)
+  table 2026-10-01_UnitedHealthcare-of-California_INSURER_SignatureValue-Harmony_SJ_in-network-rates: 2 sampled lines, 16 source rows (6.6 GB)
+  table NY_HYBMMED0000_02_06: 1 sampled lines, 2 source rows (6.9 GB)
+  table 2026-08-22_W00044_ffs_in-network: 2 sampled lines, 20 source rows (6.3 GB)
+  table WI_AHPFMEDWI00_03_04: 1 sampled lines, 10 source rows (6.6 GB)
+  table 2026-09-06_BCI_Blue-Value-Network-POS_ffs_in-network: 1 sampled lines, 2 source rows (6.4 GB)
+  table 2026-11_102_11B0_in-network-rates_6_of_7: 1 sampled lines, 2 source rows (7.1 GB)
+  table 2026-10_040_05C0_in-network-rates_2_of_9: 1 sampled lines, 6 source rows (7.7 GB)
+  table 2026-10_102_11B0_in-network-rates_6_of_7: 2 sampled lines, 8 source rows (7.0 GB)
+  table GA_AHPPMEDGAHF_06_06: 2 sampled lines, 16 source rows (7.2 GB)
+  table 2026-10_040_05C0_in-network-rates_3_of_9: 1 sampled lines, 2 source rows (7.9 GB)
+  table 2026-10_102_11B0_in-network-rates_2_of_7: 1 sampled lines, 8 source rows (8.2 GB)
+  table GA_AHPPMEDGAHF_05_06: 2 sampled lines, 24 source rows (7.7 GB)
+  table 2026-10-01_OPEN_Health-Alliance-Plan: 2 sampled lines, 8 source rows (7.6 GB)
+  table 2026-10-01_AHLD_Health-Alliance-Plan: 1 sampled lines, 6 source rows (8.3 GB)
+  table 2026-10-01_Oxford-Health-Plans-LLC_Third-Party-Administrator_Freedom-Network_24_in-network-rates: 2 sampled lines, 44 source rows (7.8 GB)
+# Data accuracy audit, Layer 2 (independent round trip): 2026-12-21
+
+audit/roundtrip.py, which shares no code with the bot. Random price lines as the pages carry them, traced back to the source.
+
+## Insurer lines: 1284 sampled, 113 traced, 113 matched (100.0%)
+
+| Verdict | Lines |
+|---|---|
+| not checked (time budget used up) | 1089 |
+| match | 113 |
+| not checked (read error) | 80 |
+| source table not found | 2 |
+
+## Hospital-file lines: 428 sampled, 427 traced, 427 matched (100.0%)
+
+| Verdict | Lines |
+|---|---|
+| match | 427 |
+| source file not found | 1 |
+
+Insurer name check: 0 sampled lines where the file's own insurer name doesn't match the insurer shown.
+
+Matched lines whose source row carries a caveat: expired 2, modifier 10
+
+Every sampled line with its verdict: roundtrip.csv.
+Seed 20261221; rerun with the same seed to get the same sample.
