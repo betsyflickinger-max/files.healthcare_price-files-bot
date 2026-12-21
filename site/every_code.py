@@ -215,13 +215,16 @@ def select_current(c, src, cutoff, reviewed=False):
 
 
 def selection_label(text):
-    if STRICT_SELECTION and text and text not in lidx:
+    if text and text not in lidx and (STRICT_SELECTION or 'partial service only' in text):
         raise ValueError('Missing required price label')
     return lidx.get(text, -1) if text else -1
 
 
 E = os.environ
 STRICT_SELECTION = selection_config(E)
+# Pinned by the orchestrator only at full-build initialization. In-flight and
+# reviewed builds keep their original lookup lists, rankings and fingerprints.
+COMPONENTS = E.get('COMPONENT_RULES') == '1' and not STRICT_SELECTION
 PRICE_REVIEW = review_config(E)
 FR = E.get('FIELDRULES', '') not in ('', '0')   # Nov 4, 2026: price-field rules (see stage A r0 and hpick)
 # the build's own date for "expired": set once by the orchestrator when the build starts (FIELDRULES=YYYY-MM-DD), so every
@@ -608,6 +611,22 @@ MDX = (f" and {NT_B} not in ('derived', 'per unit', 'per day', 'base plus per da
 if not FR:   # builds started before Nov 4: the old rule (lowest rate with no modifier, else lowest)
     HR_SQL = "case when modi <> '' then 1 else 0 end"
     _hr = lambda r: 1 if r[2] else 0
+# Keep component rows as labelled alternatives, even when derived. A component
+# may be the only listed rate. Never use it as a full-service benchmark.
+PART_CODES = ('26', 'TC', '52', '53', '54', '55', '56', '80', '81', '82', 'AS')
+PART_PATTERN = r'(^|[|,; ])(' + '|'.join(PART_CODES) + r')($|[|,; ])'
+PART_RE = re.compile(PART_PATTERN)
+def component(modi):
+    return bool(modi and PART_RE.search(modi.upper()))
+
+if COMPONENTS:
+    # Preserve the relative order of per-unit, expired and non-price rows.
+    _original_rank = _hr
+    def _hr(r):
+        rank = _original_rank(r)
+        return rank + 1 if rank >= 4 else 4 if component(r[2]) else rank
+    HR_SQL = (f"case when ({HR_SQL}) >= 4 then ({HR_SQL}) + 1 "
+              f"when regexp_matches(upper(modi), '{PART_PATTERN}') then 4 else ({HR_SQL}) end")
 def hpick(pos):   # pos is in rate order, so min() keeps the lowest rate within the best group
     return min(pos, key=_hr)
 def label_str(modi, st, nt, other):
@@ -620,6 +639,7 @@ def label_str(modi, st, nt, other):
     if nt in NOT_ONE: p.append(NOT_ONE[nt])
     if ended(e_):
         y_, m_, d_ = e_.split('-'); p.append(f"end date passed {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][int(m_) - 1]} {int(d_)}, {y_}; the insurer still lists it")
+    if COMPONENTS and component(modi): p.append('partial service only')
     if other: p.append('billed under another tax ID')
     return ', '.join(p)
 def provider(npi):
@@ -1248,10 +1268,11 @@ if STRICT_SELECTION:
     pin = E['PRICE_REVIEW_SHA256']
     history = verify_history(lambda key: s3.get_object(Bucket=B, Key=WK + key)['Body'].read(), PRICE_REVIEW, pin)
     embed['price_selection'] = dict(version='v2', cutoff=CUT, review=pin, history=history)
+if COMPONENTS: embed['component_rules'] = 1
 if COMING: embed['coming'] = COMING
 # Oct 18, 2026: what a later run needs to add codes to this build (site/request_codes.py; the background fill): the exact
 # insurer tables and settings, so its files fit this embed.json's lookup lists. Written before embed.json.
-KEEP = ('PRICE_SELECTION', 'SELECTION_RUN', 'NETWORK_TRACE', 'RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
+KEEP = ('COMPONENT_RULES', 'PRICE_SELECTION', 'SELECTION_RUN', 'NETWORK_TRACE', 'RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
         'PRACTICE', 'SLICE_ROWS', 'FIELDRULES')   # Oct 22: requested codes are built the same way (practice view); Nov 4: same price-field rules
 s3.put_object(Bucket=B, Key=TOUT + 'build_env.json', Body=json.dumps(dict(
     **({'price_review': E['PRICE_REVIEW_SHA256']} if PRICE_REVIEW else {}),

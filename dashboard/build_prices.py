@@ -156,6 +156,14 @@ def hfile(prefix, code):
     except ValueError: return json.loads(gzip.decompress(base64.b64decode(t)))
 
 
+def partial_fee(labels, row):
+    # Only newly pinned builds emit this marker. Preserve historical series
+    # and legacy rows without a label index. Check before the provider minimum.
+    idx = row[10] if len(row) > 10 else None
+    return (isinstance(idx, int) and 0 <= idx < len(labels)
+            and "partial service only" in labels[idx])
+
+
 def build_market(key, m):
     D = m["D"]; IS_DFW = key == "DFW"   # providers' posted cash prices exist only in the DFW Price Finder
     HAS_HOSP = m["hosp"] is not None    # hospital price files: DFW, and each area once site/hosp_area.py has built them
@@ -179,6 +187,7 @@ def build_market(key, m):
                 ins_prov[ins].add(fi); ins_rates[ins] += n; ins_lines[ins] += 1; ins_codes[ins].add(code); seen.add(r[0]); dseen.add(r[5])
                 if r[2] == 0 and r[3] and r[3] >= 99999: placeholders += 1; continue
                 if r[2] != 0 or not r[3] or r[3] <= 0: continue
+                if partial_fee(D.get("labs") or [], r): continue
                 fee = "doc" if r[1] == 1 else "fac"
                 for k in ((ins, fee, place), (ins, fee, "All places"), ("All insurers", fee, place), ("All insurers", fee, "All places")):
                     a = acc.setdefault(k, [{}, 0]); a[1] += n
