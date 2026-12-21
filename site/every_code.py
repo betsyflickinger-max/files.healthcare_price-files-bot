@@ -23,7 +23,206 @@ def looks_placeholder(v, median):
     t = f'{v:.2f}'.rstrip('0').rstrip('.')
     nines = '9999' in t or bool(re.fullmatch(r'\d*999(\.99?)?', t))
     return nines or (v >= 100000 and v % 10000 == 0 and v > 20 * median) or v > 100 * median
+
+def review_config(env):
+    pin = env.get('PRICE_REVIEW_SHA256', '')
+    reserved = 'work/price-review/'
+    if not pin:
+        if env.get('SELECTION_RUN'):
+            raise ValueError('Missing selection configuration')
+        if any(reserved in env.get(k, '') for k in ('WK','TOUT','OUTP')) or env.get('PRICE_REVIEW_FILE'):
+            raise ValueError('Missing price review pin')
+        return None
+    if not re.fullmatch('[0-9a-f]{64}',pin):
+        raise ValueError('Invalid review pin')
+    if not selection_config(env):
+        raise ValueError('Review requires versioned selection')
+    if any(env.get(k) for k in ('ONLY','ONLY_KEY','ALSO_WK','FP_WK','FILES_KEY','PHASE','NETWORK_TRACE')):
+        raise ValueError('Full staged builds only')
+    if env.get('NB','256') != '256' or env.get('SPLIT','1') != '1':
+        raise ValueError('Unsupported partition layout')
+    raw = Path(env['PRICE_REVIEW_FILE']).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError('Review changed')
+    plan = json.loads(raw)
+    if (plan['version'] != 1 or not plan['buckets'] or plan['cut'] != env.get('FIELDRULES')
+        or plan['rates'] != env.get('RATES') or not plan['rates']):
+        raise ValueError('Wrong review scope')
+    if not re.fullmatch('[0-9a-f]{16}', plan['fp']):
+        raise ValueError('Invalid review fingerprint')
+    seen = set()
+    for bucket, spec in plan['buckets'].items():
+        for code in spec['codes']:
+            if not isinstance(code, str) or not code or code in seen:
+                raise ValueError('Overlapping reviewed procedures')
+            seen.add(code)
+        if not re.fullmatch('0|[1-9][0-9]{0,2}',bucket) or int(bucket)>255 or not spec['rows'] or not spec['codes']:
+            raise ValueError('Invalid review bucket')
+    return plan
+
+def apply_review(c, src, decisions, cutoff):
+    """Match the entire reviewed set before filtering. No fallback to the previous price."""
+    if not decisions:
+        return src
+    codes, decisions = decisions['codes'], decisions['rows']
+    if any(len(row)!=3 or not all(re.fullmatch('[a-f0-9]{64}',v) for v in row[:2])
+           or row[2] is not None and not re.fullmatch('[a-f0-9]{64}',row[2]) for row in decisions):
+        raise ValueError('Malformed price review')
+    ids, signatures, winners = zip(*decisions)
+    if len(set(ids)) != len(ids):
+        raise ValueError('Duplicate decision')
+    c.execute("create temp table pr_plan as select unnest(?::varchar[]) gid, unnest(?::varchar[]) sig, unnest(?::varchar[]) winner",
+              [list(ids),list(signatures),list(winners)])
+    c.execute("create temp table pr_codes as select distinct unnest(?::varchar[]) code",[codes])
+    c.execute(f"""create temp table pr_rows as select x.*,
+      sha256(to_json([code,npi,ins,net,fee::varchar,t::varchar])) gid,
+      sha256(to_json([v::varchar,tin,modi,st,nt,dt,url])) rid
+      from {src} x semi join pr_codes using(code)""")
+    # Compare the set, including alternatives, tax identity and terms, before choosing one row.
+    errors = c.execute("""with observed as (
+      select gid, sha256(string_agg(distinct rid, ',' order by rid)) sig,
+             count(distinct case when rid=winner and t=0 and v>0 and v<99999 and
+               try_cast(dt as date)<=cast(? as date) and url<>'' then rid end) chosen,
+             max(try_cast(dt as date)) newest,
+             max(case when rid=winner then try_cast(dt as date) end) picked,
+             count(*) filter(where try_cast(dt as date) is null) bad_dates
+      from pr_rows join (select gid,winner from pr_plan) using(gid) group by gid)
+      select count(*) from pr_plan p left join observed o using(gid)
+      where o.sig is distinct from p.sig or (p.winner is not null and
+        (o.chosen<>1 or o.picked is distinct from o.newest or o.bad_dates>0))""",[cutoff]).fetchone()[0]
+    if errors:
+        raise ValueError('Review evidence drift or stale choice')
+    c.execute("""create temp table pr_selected as
+      select x.* exclude(gid,rid) from pr_rows x anti join pr_plan p using(gid)
+      union all select distinct x.* exclude(gid,rid) from pr_rows x
+      join pr_plan p using(gid) where x.rid=p.winner""")
+    # Preserve distinct source records, including withheld groups, before filtering.
+    # Kept only in the isolated private build, never in subscriber rows or logs.
+    c.execute('''create temp table pr_history as
+        select distinct x.*, p.winner, p.sig from pr_rows x join pr_plan p using(gid)''')
+    c.execute('drop table pr_rows')
+    c.execute(f"create temp view pr_result as select * from {src} anti join pr_codes using(code) union all select * from pr_selected")
+    return 'pr_result'
+
+def review_history(c, cutoff):
+    rows = c.execute("""select gid,rid,winner,sig,code,npi,ins,net,fee,t,v,tin,modi,st,nt,dt,url
+                        from pr_history order by gid,rid""").fetchall()
+    if not rows or len(rows) != len({(r[0], r[1]) for r in rows}):
+        raise ValueError('Invalid history cardinality')
+    return gzip.compress(json.dumps(dict(version=1, cutoff=cutoff, rows=rows),
+                                   separators=(',', ':'), allow_nan=False).encode(), mtime=0)
+
+
+def verify_history(read, review, pin):
+    """Recheck every private reviewed partition, including resumed work, before completion."""
+    manifest = {}
+    for bucket, spec in review['buckets'].items():
+        meta = json.loads(read('selection/' + bucket + '.json'))
+        body = read('history/' + bucket + '.json.gz')
+        digest = hashlib.sha256(body).hexdigest()
+        if meta['history'] != digest or meta['review'] != pin:
+            raise ValueError('Review history changed')
+        payload = json.loads(gzip.decompress(body))
+        if payload['version'] != 1 or payload['cutoff'] != review['cut']:
+            raise ValueError('Wrong history edition')
+        groups = {}
+        winners = {}
+        for gid, rid, winner, sig, *fields in payload['rows']:
+            if len(fields) != 13 or fields[0] not in spec['codes']:
+                raise ValueError('History scope changed')
+            if gid in winners and winners[gid] != winner:
+                raise ValueError('Inconsistent decision')
+            winners[gid] = winner
+            ids = groups.setdefault(gid, set())
+            if rid in ids:
+                raise ValueError('Duplicate historical line')
+            ids.add(rid)
+        if len(groups) != len(spec['rows']):
+            raise ValueError('Missing historical group')
+        for gid, signature, choice in spec['rows']:
+            ids = groups[gid]
+            if (hashlib.sha256(','.join(sorted(ids)).encode()).hexdigest() != signature
+                    or winners[gid] != choice or (choice is not None and choice not in ids)):
+                raise ValueError('Historical sources differ from plan')
+        manifest[bucket] = digest
+    return manifest
+
+
+def selection_config(env):
+    """Only new, isolated full builds may opt in. No downgrade on a resumed build."""
+    import datetime
+    reserved = 'work/selection-v2/'
+    mode = env.get('PRICE_SELECTION', '')
+    keys = ('WK', 'TOUT', 'OUTP', 'ACACHE')
+    if not mode:
+        if any(reserved in env.get(k, '') for k in keys + ('FILES_KEY',)) or env.get('WORK','').startswith('/tmp/selection-v2-'):
+            raise ValueError('Missing selection version')
+        return False
+    version = env.get('SELECTION_RUN', '')
+    cutoff = env.get('FIELDRULES', '')
+    if mode != 'v2' or not re.fullmatch('[a-f0-9]{32}', version):
+        raise ValueError('Invalid selection version or run')
+    if datetime.date.fromisoformat(cutoff).isoformat() != cutoff or not env.get('RATES'):
+        raise ValueError('Pin the source and cutoff')
+    if any(env.get(k) for k in ('FILES_KEY','PHASE','ONLY','ONLY_KEY','ONLYIDX','ALSO_WK','FP_WK')):
+        raise ValueError('Selection requires a new full build')
+    pin = env.get('PRICE_REVIEW_SHA256', '')
+    if not re.fullmatch('[a-f0-9]{64}', pin) or not env.get('PRICE_REVIEW_FILE'):
+        raise ValueError('Missing reviewed selection plan')
+    prefix = reserved + cutoff + '/' + version + '/' + pin + '/'
+    for key, part in zip(keys, ('build/', 'tables/', 'logs/', 'cache/')):
+        if env.get(key) != prefix + part:
+            raise ValueError('Unsafe selection path')
+    if env.get('WORK') != '/tmp/selection-v2-' + cutoff + '-' + version + '-' + pin:
+        raise ValueError('Unsafe scratch directory')
+    return True
+
+
+def select_current(c, src, cutoff, reviewed=False):
+    """Keep every input in private stage A. Only exact reviewed winners may retain a labeled modifier."""
+    import datetime
+    if datetime.date.fromisoformat(cutoff).isoformat() != cutoff:
+        raise ValueError('Invalid selection date')
+    exception = ""
+    if reviewed:
+        # apply_review has already reduced each reviewed group to its single pinned row.
+        exception = """when modi<>'' and sha256(to_json([code,npi,ins,net,fee::varchar,t::varchar]))
+                       in (select gid from pr_plan where winner is not null) then 'reviewed_component'"""
+    c.execute(f"""create temp view price_classified as
+        select *, case
+          when nt is null or nt='' or modi is null then 'missing_terms'
+          when contains(nt,'|') and (
+            not regexp_full_match(nt,'[^|]+[|]exp:[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}')
+            or try_cast(split_part(nt,'|exp:',2) as date) is null) then 'bad_expiration'
+          when try_cast(split_part(nt,'|exp:',2) as date) < date '{cutoff}' then 'expired'
+          {exception}
+          when modi<>'' then 'modified'
+          else 'eligible' end as price_reason
+        from {src}""")
+    counts = c.execute("""select code,price_reason,count(*) from price_classified
+                          group by all order by code,price_reason""").fetchall()
+    if any(reason in ('bad_expiration','missing_terms') for _,reason,_ in counts):
+        raise ValueError('Unverifiable price terms')
+    c.execute("""create temp view current_prices as select * exclude(price_reason)
+                 from price_classified where price_reason in ('eligible','reviewed_component')""")
+    if reviewed:
+        accepted = c.execute("""select count(*) from current_prices
+             where sha256(to_json([code,npi,ins,net,fee::varchar,t::varchar]))
+             in (select gid from pr_plan where winner is not null)""").fetchone()[0]
+        if accepted != c.execute('select count(winner) from pr_plan').fetchone()[0]:
+            raise ValueError('Ineligible reviewed selection')
+    return 'current_prices', counts
+
+
+def selection_label(text):
+    if STRICT_SELECTION and text and text not in lidx:
+        raise ValueError('Missing required price label')
+    return lidx.get(text, -1) if text else -1
+
+
 E = os.environ
+STRICT_SELECTION = selection_config(E)
+PRICE_REVIEW = review_config(E)
 FR = E.get('FIELDRULES', '') not in ('', '0')   # Nov 4, 2026: price-field rules (see stage A r0 and hpick)
 # the build's own date for "expired": set once by the orchestrator when the build starts (FIELDRULES=YYYY-MM-DD), so every
 # machine uses the same cutoff and a table read this month and reused next month still drops rates that ended in between
@@ -121,6 +320,8 @@ if E.get('ASTART'): r_ = int(E['ASTART']) % max(1, len(files)); files = files[r_
 # tables that build used, so a later run (a requested code, the background fill) fits that build's lookup lists even
 # after next month's tables have replaced these in RATES; their stage-A work is still in ACACHE (kept, never deleted)
 BENV = json.loads(s3.get_object(Bucket=B, Key=E['FILES_KEY'])['Body'].read()) if E.get('FILES_KEY') else None
+if BENV and BENV.get('env', {}).get('PRICE_SELECTION'):
+    raise ValueError('Cannot append to versioned selection builds')
 if BENV: files = [tuple(x) for x in BENV['files']]
 log('stage A', len(files), 'files', round(sum(s for _, s in files) / 1e9, 1), 'GB')
 WK = E.get('WK', 'work/every/2026-10-08/')
@@ -242,7 +443,7 @@ for ii, (key, size) in enumerate(files):
                 except Exception as e_:
                     mj = False
                     if '404' in str(e_) or 'NoSuchKey' in str(e_) or 'Not Found' in str(e_): mmark.touch()   # remember only a real 'no membership file'
-                    elif TRACE: raise
+                    elif TRACE or STRICT_SELECTION: raise
             # Oct 18, 2026: NETS_FROM_LABEL=1 (update builds of catalog networks, e.g. Anthem's employer networks): one
             # network per file, named by its label. The membership file lists each provider's Anthem products ("Blue
             # Connection | Blue Preferred HMO | Pathway"), which split one employer network into ~200 picker entries.
@@ -284,6 +485,9 @@ for ii, (key, size) in enumerate(files):
         # next month; whether it has passed is judged in stage B against the build's own date (CUT), the same on every machine
         EX_ = f"try_cast(left({cq('expiration_date')}, 10) as date)"
         NT_ = f"{NT0_} || case when {EX_} < date '2900-01-01' then '|exp:' || strftime({EX_}, '%Y-%m-%d') else '' end"
+        if STRICT_SELECTION and 'expiration_date' in cols_:
+            raw_end = cq('expiration_date')
+            NT_ = f"case when trim({raw_end}) <> '' and {EX_} is null then 'invalid|exp:invalid' else {NT_} end"
         ST_ = (f"case when billing_class not ilike 'inst%' and {cq('service_code')} <> ''"
                f" and list_bool_and(list_transform({SC_}, x -> x in ('19','21','22','23','24','26','31','34','41','42','51','52','53','56','61')))"
                f" then 'facility setting' else coalesce(setting,'') end")
@@ -440,6 +644,8 @@ log('index', len(nets), 'networks', len(dates), 'dates', len(urls), 'urls', len(
 # every machine of a build must use the same lookup lists, or their batches won't match embed.json: the first machine
 # records a fingerprint, the others refuse to run stage B with a different one
 FP = hashlib.sha1(json.dumps([nets, dates, urls, npis, labs]).encode()).hexdigest()[:16]
+if PRICE_REVIEW and PRICE_REVIEW['fp'] != FP:
+    raise ValueError('Review fingerprint mismatch')
 try: FP0 = s3.get_object(Bucket=B, Key=WK + 'index.fp')['Body'].read().decode()
 except Exception: FP0 = None; s3.put_object(Bucket=B, Key=WK + 'index.fp', Body=FP.encode())
 if FP0 and FP0 != FP: log('ERROR lookup lists differ from the other machines', FP, FP0); LOGFLUSH(); sys.exit(5)
@@ -453,7 +659,7 @@ nidx = {k_: i_ for i_, k_ in enumerate(nets)}; didx = {k_: i_ for i_, k_ in enum
 pidx = {k_: i_ for i_, k_ in enumerate(npis)}; lidx = {k_: i_ for i_, k_ in enumerate(labs)}; KIND = [p_[2] for p_ in ptab]
 def lab(modi, st, nt, tin, tin0):
     x = label_str(modi or '', st or '', nt or '', tin != tin0)
-    return lidx.get(x, -1) if x else -1
+    return selection_label(x)
 Q = """with md as (select code, fee, median(v) m, count(*) n from x where t=0 and v>0 and modi='' group by code, fee),
   y as (select x.*, fl.v is not null and x.fee=0 and x.t=0 and x.modi='' isflat,
           coalesce(md.n >= 5 and x.t=0 and x.v>0 and x.v < 0.2*md.m, false) islow
@@ -527,6 +733,8 @@ def work(u):
             raise RuntimeError(f'bucket {k}: {len(listed)} stage-A files but none match this build (insurer tables changed since stage A?)')
         todo_ = [kk_ for kk_, _ in listed if mine(kk_.rsplit('/', 1)[1]) and not (xd / kk_.rsplit('/', 1)[1]).exists()]
         with ThreadPoolExecutor(8) as P_: list(P_.map(lambda kk_: s3.download_file(B, kk_, str(xd / kk_.rsplit('/', 1)[1])), todo_))
+    if PRICE_REVIEW and str(k) in PRICE_REVIEW['buckets'] and not glob.glob(f'{D}/xpart/bucket={k}/*.parquet'):
+        raise RuntimeError('Missing reviewed partition')
     if not glob.glob(f'{D}/xpart/bucket={k}/*.parquet'):   # small areas (El Paso) can have empty buckets
         res = (u, 0, {}, {})
         s3.put_object(Bucket=B, Key=f'{WK}B/{u}.json', Body=json.dumps(res).encode())
@@ -542,6 +750,19 @@ def work(u):
             pend = dict(c.execute(f"select code, count(*) from {src} where not {isp} group by code").fetchall())
             s3.put_object(Bucket=B, Key=f'{WK}pending/{u}.json', Body=json.dumps(pend, separators=(',', ':')).encode())
         src = f"(select * from {src} where {'not ' if PHASE == '2' else ''}{isp})"
+    if STRICT_SELECTION:
+        decisions = PRICE_REVIEW['buckets'].get(str(k))
+        review_input = c.execute(f"select count(*) from {src}").fetchone()[0] if decisions else None
+        src = apply_review(c, src, decisions, CUT)
+        src, price_counts = select_current(c, src, CUT, bool(decisions))
+        history_digest = None
+        if decisions:
+            history = review_history(c, CUT)
+            history_digest = hashlib.sha256(history).hexdigest()
+            s3.put_object(Bucket=B, Key=f'{WK}history/{u}.json.gz', Body=history)
+        s3.put_object(Bucket=B, Key=f'{WK}selection/{u}.json',
+                      Body=json.dumps(dict(cutoff=CUT, counts=price_counts, history=history_digest, review=E["PRICE_REVIEW_SHA256"],
+                          review_removed=review_input-sum(n for _,_,n in price_counts) if decisions else 0)).encode())
     # Nov 2, 2026: FLAT holds only this batch's flat-rate candidates (the rows the isflat checks look up: fee 0, t 0, no
     # modifier), not the whole state's flat list. Washington's flat list (2.1 GB of parquet) loaded as one Python set was
     # bigger than the machine: the kernel killed every worker while it loaded, and no batch ever finished (14 machines,
@@ -823,7 +1044,7 @@ def work3(u, c, src, MD):
     def labc(modi, st, nt, other):
         key = (modi, st, nt, other)
         if key not in LC:
-            x = label_str(modi or '', st or '', nt or '', other); LC[key] = lidx.get(x, -1) if x else -1
+            x = label_str(modi or '', st or '', nt or '', other); LC[key] = selection_label(x)
         return LC[key]
     def put(code, f):
         for kk, rows in f.items():
@@ -1023,12 +1244,17 @@ for c_, rows_ in PENDING.items():
 if COMING: log(len(COMING), 'codes listed as coming (built on request or by the background fill)')
 embed = {'codes': codes, 'fac': ptab, 'nets': nets, 'dates': dates, 'urls': urls, 'labs': labs,
          'scope': {k_: sorted(v) for k_, v in scope.items() if len(v) < len(codes) - 20}}
+if STRICT_SELECTION:
+    pin = E['PRICE_REVIEW_SHA256']
+    history = verify_history(lambda key: s3.get_object(Bucket=B, Key=WK + key)['Body'].read(), PRICE_REVIEW, pin)
+    embed['price_selection'] = dict(version='v2', cutoff=CUT, review=pin, history=history)
 if COMING: embed['coming'] = COMING
 # Oct 18, 2026: what a later run needs to add codes to this build (site/request_codes.py; the background fill): the exact
 # insurer tables and settings, so its files fit this embed.json's lookup lists. Written before embed.json.
-KEEP = ('NETWORK_TRACE', 'RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
+KEEP = ('PRICE_SELECTION', 'SELECTION_RUN', 'NETWORK_TRACE', 'RATES', 'NPIS', 'ACACHE', 'NB', 'NOXPART', 'LABEL_TABLES_KEY', 'NETS_FROM_LABEL', 'SORTV', 'PRIORITY_KEY', 'PHASE', 'ALSO_WK',
         'PRACTICE', 'SLICE_ROWS', 'FIELDRULES')   # Oct 22: requested codes are built the same way (practice view); Nov 4: same price-field rules
 s3.put_object(Bucket=B, Key=TOUT + 'build_env.json', Body=json.dumps(dict(
+    **({'price_review': E['PRICE_REVIEW_SHA256']} if PRICE_REVIEW else {}),
     made=time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()), wk=WK, fp=FP, files=[list(f_) for f_ in files],
     label_keys=sorted(LABEL_KEYS), env={k_: E[k_] for k_ in KEEP if E.get(k_)}), indent=1).encode())
 if PRACTICE:

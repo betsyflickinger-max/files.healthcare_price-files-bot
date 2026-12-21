@@ -57,7 +57,10 @@ def looks_placeholder(v, median):
 def decode(body):
     """a page file: {'f': {provider: rows}} and, in a practice-view build, 'p': {practice: [[row, [doctor ids]], ...]}"""
     return json.loads(gzip.decompress(base64.b64decode(body)))
-def encode(d): return base64.b64encode(gzip.compress(json.dumps({k: d[k] for k in ('f', 'p') if k in d}, separators=(',', ':')).encode(), 6))
+def encode(d):
+    if 'history' in d:
+        raise ValueError('Merge would discard historical prices')
+    return base64.b64encode(gzip.compress(json.dumps({k: d[k] for k in ('f', 'p') if k in d}, separators=(',', ':')).encode(), 6))
 
 
 # ---------- pure merge logic (tested in site/merge_build_test.py) ----------
@@ -116,6 +119,8 @@ def merge_code(bf, af, P, base_md=None, keep_flags=False):
 
 
 def merge_doc(bd, ad, P, base_md=None, keep_flags=False):
+    if 'history' in (bd or {}) or 'history' in (ad or {}):
+        raise ValueError('History requires explicit reconciliation')
     """merge_code for whole page files. Oct 22, 2026: practice-view builds also carry 'p' (practice -> [[row, doctor ids]]).
     Its rows follow the same rules as 'f' (replaced networks dropped, ADD rows remapped, flags 2/8 recomputed) and doctor
     ids are remapped like provider ids. Before this, a merge kept only 'f', so a practice-view state lost its practice rows.
@@ -197,6 +202,8 @@ def main():
     s3 = s3c()
     gj = lambda k: json.loads(s3.get_object(Bucket=Bk, Key=k)['Body'].read())
     be, ae = gj(BASE + 'embed.json'), gj(ADD + 'embed.json')
+    if be.get('price_selection') or ae.get('price_selection'):
+        raise ValueError('Versioned selections require a new full build')
     bn, an = gj(BASE + 'npis.json'), gj(ADD + 'npis.json')
     P = plan(be, bn, ae, an)
     prac_check(be, ae, BASE, ADD)
@@ -281,6 +288,8 @@ def carry_main():
     s3 = s3c()
     gj = lambda k: json.loads(s3.get_object(Bucket=Bk, Key=k)['Body'].read())
     be, ae = gj(BASE + 'embed.json'), gj(ADD + 'embed.json')
+    if be.get('price_selection') or ae.get('price_selection'):
+        raise ValueError('Versioned selections require a new full build')
     bn, an = gj(BASE + 'npis.json'), gj(ADD + 'npis.json')
     P = plan(be, bn, ae, an)
     prac_check(be, ae, BASE, ADD)
