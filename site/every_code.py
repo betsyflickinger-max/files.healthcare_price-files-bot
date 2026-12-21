@@ -224,7 +224,7 @@ E = os.environ
 STRICT_SELECTION = selection_config(E)
 # Pinned by the orchestrator only at full-build initialization. In-flight and
 # reviewed builds keep their original lookup lists, rankings and fingerprints.
-if E.get('COMPONENT_RULES', '') not in ('', '0', '1', '2'):
+if E.get('COMPONENT_RULES', '') not in ('', '0', '1', '2', '3'):
     raise ValueError('Unknown component rule version')
 COMPONENTS = 0 if STRICT_SELECTION else int(E.get('COMPONENT_RULES') or 0)
 PRICE_REVIEW = review_config(E)
@@ -649,7 +649,12 @@ def basis_current(nt):
 
 def decide_fee(anchor, plain, conflict, kind):
     if not anchor[2]:
-        return anchor, ''  # Existing unmodified minima are a separate review.
+        # Keep the disclosed headline and alternatives, but a minimum across
+        # different plain amounts is not a comparable price. In practice mode
+        # bounds sort by amount first, even when the other terms also vary.
+        if COMPONENTS >= 3 and kind == 0 and conflict:
+            return anchor, 'competing amounts'
+        return anchor, ''
     if kind != 0:
         return anchor, 'non-dollar'
     codes = set(re.split(r'[|,; ]+', anchor[2].upper())) - {''}
@@ -675,11 +680,15 @@ def decide_fee(anchor, plain, conflict, kind):
 
 def choose_fee(pos, kind):
     anchor = hpick(pos)
-    if COMPONENTS != 2 or not anchor[2]:
+    if COMPONENTS < 2 or (COMPONENTS == 2 and not anchor[2]):
         return anchor, ''
     plain = None
     for r in pos:
         if r[2] != '':
+            continue
+        if not anchor[2]:
+            if kind == 0 and r[0] != anchor[0]:
+                return anchor, 'competing amounts'
             continue
         if plain is not None and plain[:7] != r[:7]:
             return anchor, 'competing terms'
@@ -692,11 +701,14 @@ def hold_label(text):
 def practice_choice(h, tin, kind, lo, hi):
     def row(x):
         return (x['v'], tin, x['modi'], x['st'], x['nt'], x['di'], x['ui'])
-    selected, reason = decide_fee(row(h), row(lo) if lo else None, lo != hi, kind)
+    conflict = lo != hi
+    if COMPONENTS >= 3 and not h['modi']:
+        conflict = bool(lo and hi and lo['v'] != hi['v'])
+    selected, reason = decide_fee(row(h), row(lo) if lo else None, conflict, kind)
     return (h if reason or not h['modi'] else lo), reason
 
 def practice_bounds(version):
-    if version != 2:
+    if version < 2:
         return '', ''
     item = "struct_pack(v := v, modi := modi, st := st, nt := nt, di := di, ui := ui)"
     where = "filter (where v > 0 and modi = '')"
@@ -712,7 +724,7 @@ def label_str(modi, st, nt, other):
     if nt in NOT_ONE: p.append(NOT_ONE[nt])
     if ended(e_):
         y_, m_, d_ = e_.split('-'); p.append(f"end date passed {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][int(m_) - 1]} {int(d_)}, {y_}; the insurer still lists it")
-    if COMPONENTS == 2 and modi:
+    if COMPONENTS >= 2 and modi:
         if component(modi) or re.search(r'(^|[|,; ])(73|74)($|[|,; ])', modi):
             p.append('partial service only')
         else:
@@ -739,7 +751,7 @@ for k_, v_ in con.execute(f"select k, val from read_parquet('{D}/aux/*.parquet')
 nets, dates, urls, npis = AUX.get('n', []), AUX.get('d', []), AUX.get('u', []), AUX.get('p', [])
 ptab = [provider(n_) for n_ in npis]
 labs = sorted({x for m in AUX.get('m', []) for o in (0, 1) for x in [label_str(*(m.split('~') + [''] * 3)[:3], o)] if x})
-if COMPONENTS == 2:
+if COMPONENTS >= 2:
     labs = sorted(set(labs) | {hold_label(x) for x in labs + ['']})
 log('index', len(nets), 'networks', len(dates), 'dates', len(urls), 'urls', len(ptab), 'providers', len(labs), 'labels')
 # every machine of a build must use the same lookup lists, or their batches won't match embed.json: the first machine
@@ -781,8 +793,8 @@ NETS2 = sorted(tuple((k_.split('|', 1) + [''])[:2]) for k_ in nets)
 SORTV = E.get('SORTV', '2')   # 2 = integer sort + Python walk (default); 3 = per-group SQL, opt-in only: on Oct 12, 2026 it ran
 # fine on El Paso/San Antonio-size batches but Houston and Austin machines restarted for hours without finishing a batch
 # (most likely memory: the window step can't stream like the plain sort). 1 = original text sort (out-of-order bug).
-# Use the existing streaming provider path for v2, including opt-in sort modes.
-if COMPONENTS == 2:
+# Use the existing streaming provider path for v2 and later, including opt-in sort modes.
+if COMPONENTS >= 2:
     SORTV = '2'
 def unit_parts(u):
     """Oct 14: a unit of stage-B work is a whole bucket k (int) or, with SPLIT>1, piece s of bucket k ('k_s'): the rows of
@@ -1070,7 +1082,7 @@ def _workP(u, c, src, MD, part=''):
         if not batch: break
         for code, tin, ni, fee, t, h, npos, zeros, isflat, docs, *limits in batch:
             hold = False
-            if npos and COMPONENTS == 2:
+            if npos and COMPONENTS >= 2:
                 h, hold = practice_choice(h, tin, t, *limits)
             if code != curcode:
                 if curcode: put(curcode, FACS.pop(curcode, {}), p)

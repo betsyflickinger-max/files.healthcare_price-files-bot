@@ -137,7 +137,7 @@ def main():
         st.update(stage='split', receipt_version=2, started=time.strftime('%Y-%m-%d %H:%M'))
         try: st['fieldrules'] = time.strftime('%Y-%m-%d') if json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_defaults.json'))).get('fieldrules') else False   # Nov 4 (every_code.py FIELDRULES; the date is the expiry cutoff)
         except Exception: st['fieldrules'] = False
-        st['components'] = 2 if st['fieldrules'] else 0
+        st['components'] = 3 if st['fieldrules'] else 0
         if E.get('NETWORK_TRACE') == '1': st['network_trace'] = '1'
     if st['stage'] == 'split':
         if st.get('receipt_version') == 2:

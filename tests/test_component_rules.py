@@ -65,7 +65,7 @@ class ComponentRules(unittest.TestCase):
         self.assertIn("'COMPONENT_RULES'", SOURCE.split('KEEP = (')[1].split(')')[0])
         for name in ('orchestrate', 'orchestrate_tx', 'orchestrate_states'):
             script = (ROOT / ('site/'+name+'.py')).read_text()
-            self.assertIn("st['components'] = 2 if st['fieldrules'] else 0", script)
+            self.assertIn("st['components'] = 3 if st['fieldrules'] else 0", script)
             self.assertIn("['COMPONENT_RULES'] = str(int(", script)
 
 
@@ -128,6 +128,39 @@ class ComparableFees(unittest.TestCase):
                     for pi in line[9]:
                         self.assertEqual(bool(reason),pi in (1,2))
                         self.assertEqual(h['v'],10 if reason else 100)
+
+
+    def test_competing_plain_amounts(self):
+        r = rules(3)
+        for extra in [(120,*self.b[1:]), (120,'other','',*self.b[3:]),
+                      (120,'other','','inpatient','derived','2026-10-01','file-b')]:
+            rows = [self.b]*12 + [extra]
+            before = list(rows)
+            self.assertEqual(r['choose_fee'](rows,0),(self.b,'competing amounts'))
+            self.assertEqual(rows, before)
+            self.assertEqual(rules(2)['choose_fee'](rows,0),(self.b,''))
+            self.assertEqual(r['choose_fee'](rows,1),(self.b,''))
+        for extra in [self.b, (100,'other','',*self.b[3:]), (120,'other','26',*self.b[3:])]:
+            self.assertEqual(r['choose_fee']([self.b,extra],0),(self.b,''))
+
+    def test_practice_conflicts(self):
+        r = rules(3)
+        r.update(dates=['2026-10-01'],urls=['file-a'])
+        h = dict(v=100,modi='',st='outpatient',nt='derived',di=0,ui=0)
+        for other, held in [(dict(h,v=120),True),(dict(h,st='inpatient'),False),(h,False)]:
+            row, reason = r['practice_choice'](h,'a',0,h,other)
+            self.assertEqual(row,h)
+            self.assertEqual(bool(reason),held)
+        self.assertEqual(r['practice_bounds'](3), r['practice_bounds'](2))
+
+    def test_v3_keeps_component_rules_and_exclusions(self):
+        r = rules(3)
+        self.assertEqual(r['choose_fee']([self.a,self.b],0),(self.b,''))
+        self.assertTrue(r['choose_fee']([self.a,self.b,(125,*self.b[1:])],0)[1])
+        for label in ['', 'outpatient', 'derived']:
+            self.assertTrue(r['partial_fee']([r['hold_label'](label)],[0]*11))
+        self.assertIn("'comparison withheld' in lb_", (ROOT/'site/procedure_pages.py').read_text())
+        self.assertIn("if COMPONENTS >= 2:\n    SORTV = '2'", SOURCE)
 
 if __name__ == '__main__':
     unittest.main()
