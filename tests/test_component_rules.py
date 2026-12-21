@@ -65,9 +65,69 @@ class ComponentRules(unittest.TestCase):
         self.assertIn("'COMPONENT_RULES'", SOURCE.split('KEEP = (')[1].split(')')[0])
         for name in ('orchestrate', 'orchestrate_tx', 'orchestrate_states'):
             script = (ROOT / ('site/'+name+'.py')).read_text()
-            self.assertIn("st['components'] = bool(st['fieldrules'])", script)
-            self.assertIn("['COMPONENT_RULES'] = '1'", script)
+            self.assertIn("st['components'] = 2 if st['fieldrules'] else 0", script)
+            self.assertIn("['COMPONENT_RULES'] = str(int(", script)
 
+
+
+class ComparableFees(unittest.TestCase):
+    def setUp(self):
+        self.ns = rules(2)
+        self.a = (10, 'billing-a', '56', 'outpatient', 'derived', '2026-10-01', 'file-a')
+        self.b = (100, 'billing-a', '', 'outpatient', 'derived', '2026-10-01', 'file-a')
+
+    def test_intervening_modifier(self):
+        discontinued = (50, 'billing-a', '73', *self.b[3:])
+        rows = [self.a, discontinued, self.b]
+        self.assertEqual(rules(1)['choose_fee'](rows, 0), (discontinued, ''))
+        self.assertEqual(self.ns['choose_fee'](rows, 0), (self.b, ''))
+        self.assertEqual(self.ns['choose_fee'](rows[:2], 0)[0], self.a)
+        self.assertTrue(self.ns['choose_fee'](rows[:2], 0)[1])
+        self.assertEqual(self.ns['choose_fee']([self.a,self.b,self.b],0), (self.b,''))
+        self.assertTrue(self.ns['choose_fee']([self.a,self.b],1)[1])
+
+    def test_different_context_and_conflict(self):
+        for idx, val in [(1,'billing-b'), (3,'inpatient'), (4,'derived|exp:2027-02-01'),
+                         (5,'2026-10-02'), (6,'file-b'), (0,99999)]:
+            altered = list(self.b)
+            altered[idx] = val
+            for rows in ([self.a,tuple(altered)], [self.a,self.b,tuple(altered)]):
+                winner, hold = self.ns['choose_fee'](rows,0)
+                self.assertEqual(winner, self.a)
+                self.assertTrue(hold)
+        self.assertTrue(self.ns['choose_fee']([self.a,self.b,(110,*self.b[1:])],0)[1])
+        self.assertEqual(self.ns['choose_fee']([self.b,(110,*self.b[1:])],0),(self.b,''))
+
+    def test_terms(self):
+        for term in ['derived|exp:2026-11-30','fee schedule|exp:2027-02-30','per unit','bundle','', 'derived|exp:']:
+            self.assertFalse(self.ns['basis_current'](term))
+        self.assertTrue(self.ns['basis_current']('derived|exp:2026-12-01'))
+        for mod in ['56|LT','73,74','99','QZ']:
+            self.assertTrue(self.ns['choose_fee']([(10,self.a[1],mod,*self.a[3:]),self.b],0)[1])
+            label = self.ns['hold_label'](self.ns['label_str'](mod,'outpatient','derived',False))
+            self.assertTrue(self.ns['partial_fee']([label],[0]*11))
+
+    def test_practice_query(self):
+        r = self.ns
+        r.update(dates=['2026-10-01'],urls=['file-a'])
+        bounds, include = r['practice_bounds'](2)
+        query = SOURCE.split('bounds, include = practice_bounds(COMPONENTS)')[1].split('f"""')[1].split('"""')[0]
+        with duckdb.connect() as db:
+            db.execute('create table x(code varchar,tin varchar,ni int,fee int,t int,pi int,v double,modi varchar,st varchar,nt varchar,di int,ui int,doc boolean)')
+            db.execute('create table fl2(pi int,ni int,v double)')
+            for pi, options in enumerate([[(10,'56'),(50,'73'),(100,'')],[(10,'56'),(100,''),(125,'')],[(10,'56')],[(100,'')]]):
+                for amount, mod in options:
+                    db.execute("insert into x values ('a','billing-a',1,0,0,?,?,?,'outpatient','derived',0,0,true)",[pi,amount,mod])
+            for version in (0,1,2):
+                bounds, include = r['practice_bounds'](version)
+                result = db.execute(query.format(bounds=bounds, include=include, HR_SQL=rules(version)['HR_SQL'])).fetchall()
+                self.assertEqual(sum(len(line[9]) for line in result),4)
+                if version != 2:continue
+                for line in result:
+                    h, reason = r['practice_choice'](line[5],line[1],line[4],*line[10:])
+                    for pi in line[9]:
+                        self.assertEqual(bool(reason),pi in (1,2))
+                        self.assertEqual(h['v'],10 if reason else 100)
 
 if __name__ == '__main__':
     unittest.main()

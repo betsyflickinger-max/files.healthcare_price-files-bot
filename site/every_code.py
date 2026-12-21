@@ -215,7 +215,7 @@ def select_current(c, src, cutoff, reviewed=False):
 
 
 def selection_label(text):
-    if text and text not in lidx and (STRICT_SELECTION or 'partial service only' in text):
+    if text and text not in lidx and (STRICT_SELECTION or 'partial service only' in text or 'comparison withheld' in text):
         raise ValueError('Missing required price label')
     return lidx.get(text, -1) if text else -1
 
@@ -224,7 +224,9 @@ E = os.environ
 STRICT_SELECTION = selection_config(E)
 # Pinned by the orchestrator only at full-build initialization. In-flight and
 # reviewed builds keep their original lookup lists, rankings and fingerprints.
-COMPONENTS = E.get('COMPONENT_RULES') == '1' and not STRICT_SELECTION
+if E.get('COMPONENT_RULES', '') not in ('', '0', '1', '2'):
+    raise ValueError('Unknown component rule version')
+COMPONENTS = 0 if STRICT_SELECTION else int(E.get('COMPONENT_RULES') or 0)
 PRICE_REVIEW = review_config(E)
 FR = E.get('FIELDRULES', '') not in ('', '0')   # Nov 4, 2026: price-field rules (see stage A r0 and hpick)
 # the build's own date for "expired": set once by the orchestrator when the build starts (FIELDRULES=YYYY-MM-DD), so every
@@ -619,7 +621,7 @@ PART_RE = re.compile(PART_PATTERN)
 def component(modi):
     return bool(modi and PART_RE.search(modi.upper()))
 
-if COMPONENTS:
+if COMPONENTS == 1:
     # Preserve the relative order of per-unit, expired and non-price rows.
     _original_rank = _hr
     def _hr(r):
@@ -629,6 +631,77 @@ if COMPONENTS:
               f"when regexp_matches(upper(modi), '{PART_PATTERN}') then 4 else ({HR_SQL}) end")
 def hpick(pos):   # pos is in rate order, so min() keeps the lowest rate within the best group
     return min(pos, key=_hr)
+# V2 keeps modified observations visible. Substitution requires one distinct
+# plain row across the entire group and the same source, entity and terms.
+# The practice query groups by tin already, so it needs no extra tin column.
+HELD = 'comparison withheld'
+def basis_current(nt):
+    from datetime import date
+    base, sep, end = (nt or '').partition('|exp:')
+    if base not in ('derived', 'negotiated', 'fee schedule'):
+        return False
+    if not sep:
+        return True
+    try:
+        return date.fromisoformat(end).isoformat() == end and end >= CUT
+    except ValueError:
+        return False
+
+def decide_fee(anchor, plain, conflict, kind):
+    if not anchor[2]:
+        return anchor, ''  # Existing unmodified minima are a separate review.
+    if kind != 0:
+        return anchor, 'non-dollar'
+    codes = set(re.split(r'[|,; ]+', anchor[2].upper())) - {''}
+    if len(codes) != 1 or not codes.issubset((*PART_CODES, '73', '74')):
+        return anchor, 'modified service'
+    if conflict:
+        return anchor, 'competing terms'
+    if plain is None:
+        return anchor, 'no unmodified fee'
+    if not anchor[1] or not str(anchor[1]).strip() or any(
+            x is None or x == '' for x in anchor[5:7]):
+        return anchor, 'missing identity'
+    if anchor[1] != plain[1] or anchor[3:7] != plain[3:7]:
+        return anchor, 'different terms'
+    if not basis_current(plain[4]) or not 0 < plain[0] < 99999:
+        return anchor, 'ineligible terms'
+    # Encoded paths use lookup positions, including zero as a valid position.
+    if any(not str(x).strip() for x in anchor[5:7]) or (
+            isinstance(anchor[5], int) and not dates[anchor[5]]) or (
+            isinstance(anchor[6], int) and not urls[anchor[6]]):
+        return anchor, 'missing identity'
+    return plain, ''
+
+def choose_fee(pos, kind):
+    anchor = hpick(pos)
+    if COMPONENTS != 2 or not anchor[2]:
+        return anchor, ''
+    plain = None
+    for r in pos:
+        if r[2] != '':
+            continue
+        if plain is not None and plain[:7] != r[:7]:
+            return anchor, 'competing terms'
+        plain = r
+    return decide_fee(anchor, plain, False, kind)
+
+def hold_label(text):
+    return (text + ', ' if text else '') + HELD
+
+def practice_choice(h, tin, kind, lo, hi):
+    def row(x):
+        return (x['v'], tin, x['modi'], x['st'], x['nt'], x['di'], x['ui'])
+    selected, reason = decide_fee(row(h), row(lo) if lo else None, lo != hi, kind)
+    return (h if reason or not h['modi'] else lo), reason
+
+def practice_bounds(version):
+    if version != 2:
+        return '', ''
+    item = "struct_pack(v := v, modi := modi, st := st, nt := nt, di := di, ui := ui)"
+    where = "filter (where v > 0 and modi = '')"
+    return f", min({item}) {where} lo, max({item}) {where} hi", ", lo, hi"
+
 def label_str(modi, st, nt, other):
     nt, e_ = _ntx(nt)
     p = [MOD.get(m, 'modifier ' + m) for m in modi.split('|') if m] if modi else []
@@ -639,7 +712,13 @@ def label_str(modi, st, nt, other):
     if nt in NOT_ONE: p.append(NOT_ONE[nt])
     if ended(e_):
         y_, m_, d_ = e_.split('-'); p.append(f"end date passed {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][int(m_) - 1]} {int(d_)}, {y_}; the insurer still lists it")
-    if COMPONENTS and component(modi): p.append('partial service only')
+    if COMPONENTS == 2 and modi:
+        if component(modi) or re.search(r'(^|[|,; ])(73|74)($|[|,; ])', modi):
+            p.append('partial service only')
+        else:
+            p.append('modified service')
+    elif COMPONENTS and component(modi):
+        p.append('partial service only')
     if other: p.append('billed under another tax ID')
     return ', '.join(p)
 def provider(npi):
@@ -660,6 +739,8 @@ for k_, v_ in con.execute(f"select k, val from read_parquet('{D}/aux/*.parquet')
 nets, dates, urls, npis = AUX.get('n', []), AUX.get('d', []), AUX.get('u', []), AUX.get('p', [])
 ptab = [provider(n_) for n_ in npis]
 labs = sorted({x for m in AUX.get('m', []) for o in (0, 1) for x in [label_str(*(m.split('~') + [''] * 3)[:3], o)] if x})
+if COMPONENTS == 2:
+    labs = sorted(set(labs) | {hold_label(x) for x in labs + ['']})
 log('index', len(nets), 'networks', len(dates), 'dates', len(urls), 'urls', len(ptab), 'providers', len(labs), 'labels')
 # every machine of a build must use the same lookup lists, or their batches won't match embed.json: the first machine
 # records a fingerprint, the others refuse to run stage B with a different one
@@ -677,9 +758,9 @@ for wk_ in [w_ for w_ in [E.get('FP_WK', '')] + E.get('ALSO_WK', '').split(',') 
     if FPx != FP: log('ERROR lookup lists differ from the build being added to', wk_, FP, FPx); LOGFLUSH(); sys.exit(5)
 nidx = {k_: i_ for i_, k_ in enumerate(nets)}; didx = {k_: i_ for i_, k_ in enumerate(dates)}; uidx = {k_: i_ for i_, k_ in enumerate(urls)}
 pidx = {k_: i_ for i_, k_ in enumerate(npis)}; lidx = {k_: i_ for i_, k_ in enumerate(labs)}; KIND = [p_[2] for p_ in ptab]
-def lab(modi, st, nt, tin, tin0):
+def lab(modi, st, nt, tin, tin0, hold=False):
     x = label_str(modi or '', st or '', nt or '', tin != tin0)
-    return selection_label(x)
+    return selection_label(hold_label(x) if hold else x)
 Q = """with md as (select code, fee, median(v) m, count(*) n from x where t=0 and v>0 and modi='' group by code, fee),
   y as (select x.*, fl.v is not null and x.fee=0 and x.t=0 and x.modi='' isflat,
           coalesce(md.n >= 5 and x.t=0 and x.v>0 and x.v < 0.2*md.m, false) islow
@@ -700,6 +781,9 @@ NETS2 = sorted(tuple((k_.split('|', 1) + [''])[:2]) for k_ in nets)
 SORTV = E.get('SORTV', '2')   # 2 = integer sort + Python walk (default); 3 = per-group SQL, opt-in only: on Oct 12, 2026 it ran
 # fine on El Paso/San Antonio-size batches but Houston and Austin machines restarted for hours without finishing a batch
 # (most likely memory: the window step can't stream like the plain sort). 1 = original text sort (out-of-order bug).
+# Use the existing streaming provider path for v2, including opt-in sort modes.
+if COMPONENTS == 2:
+    SORTV = '2'
 def unit_parts(u):
     """Oct 14: a unit of stage-B work is a whole bucket k (int) or, with SPLIT>1, piece s of bucket k ('k_s'): the rows of
     bucket k whose hash(code) % (NB*SPLIT) == k + NB*s. Every code of bucket k is in exactly one piece (hash % NB == k)."""
@@ -851,7 +935,7 @@ def work(u):
         nk = f'{ins}|{net}'; n = nidx[nk]; scp.setdefault(nk, set()).add(code)
         zeros = sum(1 for r in rows if r[0] == 0); pos = [r for r in rows if r[0] > 0]
         if pos:
-            h = hpick(pos)
+            h, hold = choose_fee(pos, t)
             v, tin, modi, st, nt, dt, url = h
             isflat = fee == 0 and t == 0 and not modi and (npi, ins, net, v) in FLAT
             m = MD.get((code, fee)); islow = bool(m and m[1] >= 5 and t == 0 and v < 0.2 * m[0])
@@ -860,7 +944,7 @@ def work(u):
             others = [[float(r[0]), lab(r[2], r[3], r[4], r[1], tin)] for r in rest[:8]]
             if SORTV == '2': di_, ui_ = (D0 if dt is None else dt), (U0 if url is None else url)
             else: di_, ui_ = didx.get(dt or '', 0), uidx.get(url or '', 0)
-            row = [n, fee, t, float(v), (1 if isflat else 0) | (2 if islow else 0) | (8 if ishigh else 0), di_, ui_, len(pos) - 1, others, zeros, lab(modi, st, nt, tin, tin)]
+            row = [n, fee, t, float(v), (1 if isflat else 0) | (2 if islow else 0) | (8 if ishigh else 0), di_, ui_, len(pos) - 1, others, zeros, lab(modi, st, nt, tin, tin, hold)]
         else:
             r0 = rows[0]
             if SORTV == '2': di_, ui_ = (D0 if r0[5] is None else r0[5]), (U0 if r0[6] is None else r0[6])
@@ -941,11 +1025,11 @@ def _workP(u, c, src, MD, part=''):
             ins, net = NETS2[ni]; nk = f'{ins}|{net}'; n = nidx[nk]; scp.setdefault(nk, set()).add(code)
             zeros = sum(1 for r in rows if r[0] == 0); pos = [r for r in rows if r[0] > 0]
             if pos:
-                h = hpick(pos); v, tin, modi, st, nt, dt, url = h
+                h, hold = choose_fee(pos, t); v, tin, modi, st, nt, dt, url = h
                 isflat = fee == 0 and t == 0 and not modi and (pi, ni, v) in FLATO
                 rest = [r for r in pos[:9] if r is not h]
                 others = [[float(r[0]), lab(r[2], r[3], r[4], r[1], tin)] for r in rest[:8]]
-                row = [n, fee, t, float(v), flags(code, fee, t, v, isflat), D0 if dt is None else dt, U0 if url is None else url, len(pos) - 1, others[:4], zeros, lab(modi, st, nt, tin, tin)]
+                row = [n, fee, t, float(v), flags(code, fee, t, v, isflat), D0 if dt is None else dt, U0 if url is None else url, len(pos) - 1, others[:4], zeros, lab(modi, st, nt, tin, tin, hold)]
             else:
                 r0 = rows[0]; row = [n, fee, t, 0, 4, D0 if r0[5] is None else r0[5], U0 if r0[6] is None else r0[6], 0, [], zeros, -1]
             f.setdefault(str(pi), []).append(row)
@@ -964,16 +1048,18 @@ def _workP(u, c, src, MD, part=''):
         if g0: emit(g0, grp)
         if curcode: yield curcode, f
     FACS = dict(fac()); log(f'P {u}: organizations done', round(time.time() - t0_), 's', sum(len(r) for f_ in FACS.values() for r in f_.values()), 'rows')   # organizations are a small share of rows, so they are held in memory while doctors stream
+    # Keep just two bounds per practice group, never a list of candidate rows.
+    bounds, include = practice_bounds(COMPONENTS)
     # doctors: one result per doctor per practice (same headline rule), then doctors with identical results are grouped
     cur = c.execute(f"""
       with d as (select code, tin, ni, fee, t, pi, count(*) filter (where v = 0) zeros, count(*) filter (where v > 0) npos,
                    arg_min(struct_pack(v := v, modi := modi, st := st, nt := nt, di := di, ui := ui),
-                           struct_pack(c := case when v > 0 then {HR_SQL} else 9 end, v := v, modi := modi, st := st, nt := nt, di := di, ui := ui)) h
+                           struct_pack(c := case when v > 0 then {HR_SQL} else 9 end, v := v, modi := modi, st := st, nt := nt, di := di, ui := ui)) h {bounds}
                  from x where doc group by code, tin, ni, fee, t, pi),
            p as (select d.*, fl2.pi is not null and d.fee = 0 and d.t = 0 and d.h.modi = '' and d.npos > 0 isflat
                  from d left join fl2 on fl2.pi = d.pi and fl2.ni = d.ni and fl2.v = d.h.v)
-      select code, tin, ni, fee, t, h, npos, zeros, isflat, list(pi order by pi) docs from p
-      group by code, tin, ni, fee, t, h, npos, zeros, isflat order by code, tin, ni, fee, t, h.v""")
+      select code, tin, ni, fee, t, h, npos, zeros, isflat, list(pi order by pi) docs {include} from p
+      group by code, tin, ni, fee, t, h, npos, zeros, isflat {include} order by code, tin, ni, fee, t, h.v""")
     def put(code, f, p):
         summ[code] = sum(len(v) for v in f.values()) + sum(len(v) for v in p.values())
         body = base64.b64encode(gzip.compress(json.dumps({'f': f, 'p': p}, separators=(',', ':')).encode(), 6))
@@ -982,14 +1068,17 @@ def _workP(u, c, src, MD, part=''):
     while True:
         batch = cur.fetchmany(100000)
         if not batch: break
-        for code, tin, ni, fee, t, h, npos, zeros, isflat, docs in batch:
+        for code, tin, ni, fee, t, h, npos, zeros, isflat, docs, *limits in batch:
+            hold = False
+            if npos and COMPONENTS == 2:
+                h, hold = practice_choice(h, tin, t, *limits)
             if code != curcode:
                 if curcode: put(curcode, FACS.pop(curcode, {}), p)
                 curcode, p = code, {}
             ins, net = NETS2[ni]; nk = f'{ins}|{net}'; n = nidx[nk]; scp.setdefault(nk, set()).add(code)
             di_, ui_ = (D0 if h['di'] is None else h['di']), (U0 if h['ui'] is None else h['ui'])
             if npos:
-                row = [n, fee, t, float(h['v']), flags(code, fee, t, h['v'], isflat), di_, ui_, npos - 1, [], zeros, lab(h['modi'], h['st'], h['nt'], tin, tin)]
+                row = [n, fee, t, float(h['v']), flags(code, fee, t, h['v'], isflat), di_, ui_, npos - 1, [], zeros, lab(h['modi'], h['st'], h['nt'], tin, tin, hold)]
             else:
                 row = [n, fee, t, 0, 4, di_, ui_, 0, [], zeros, -1]
             p.setdefault(pid_of(tin), []).append([row, docs])
@@ -1268,7 +1357,7 @@ if STRICT_SELECTION:
     pin = E['PRICE_REVIEW_SHA256']
     history = verify_history(lambda key: s3.get_object(Bucket=B, Key=WK + key)['Body'].read(), PRICE_REVIEW, pin)
     embed['price_selection'] = dict(version='v2', cutoff=CUT, review=pin, history=history)
-if COMPONENTS: embed['component_rules'] = 1
+if COMPONENTS: embed['component_rules'] = COMPONENTS
 if COMING: embed['coming'] = COMING
 # Oct 18, 2026: what a later run needs to add codes to this build (site/request_codes.py; the background fill): the exact
 # insurer tables and settings, so its files fit this embed.json's lookup lists. Written before embed.json.
