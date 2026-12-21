@@ -67,22 +67,39 @@ ALIAS = LINK + """
   }"""
 
 
+# The October reporting plans do not support the historical selector.
+# Match the dated source exactly. The short file token is reused across months.
+AETNA_KEY = 'Aetna|Open Access Select'
+AETNA_FILE = ('https://mrf.healthsparq.com/aetnacvs-egress.nophi.kyruushsq.com/prd/mrf/'
+              'AETNACVS_I/ALICSI/2026-10-05/inNetworkRates/'
+              '2026-10-05_pl-4xo-tr25_Aetna-Life-Insurance-Company.json.gz')
+AETNA_DISPLAY = DISPLAY.replace(
+    'if (old || multi ||',
+    'if ((s === ' + json.dumps(AETNA_KEY) + ' && (D.urls || []).includes(' +
+    json.dumps(AETNA_FILE) + ')) || old || multi ||')
+
 def correct(html):
     """Leave serialized keys, index positions, prices and provider supplements intact."""
     tag = '<script type="application/json" id="data">'
+    affected = False
     if tag in html:
         data = json.loads(html.split(tag, 1)[1].split('</script>', 1)[0])
         keys = data.get('nets', [])
-        if OLD_DISPLAY in html and not any(k.count('|') > 1 for k in keys) and 'Ambetter|Texas exchange plans' not in keys:
+        affected = AETNA_KEY in keys and AETNA_FILE in (data.get('urls') or [])
+        if affected and DISPLAY in html:
+            if html.count(DISPLAY) != 1 or AETNA_DISPLAY in html:
+                raise ValueError('Ambiguous Price Finder network template')
+            html = html.replace(DISPLAY, AETNA_DISPLAY)
+        if not affected and OLD_DISPLAY in html and not any(k.count('|') > 1 for k in keys) and 'Ambetter|Texas exchange plans' not in keys:
             return html
-        if not any(k.count('|') > 1 or k in (LEGACY, UNKNOWN) for k in keys):
+        if not affected and not any(k.count('|') > 1 or k in (LEGACY, UNKNOWN) for k in keys):
             if not ('Ambetter|Texas exchange plans' in keys and
                     any('ambetter-al_' in str(u).lower() for u in data.get('urls', []))):
                 if LEGACY not in html and UNKNOWN not in html:
                     return html
     elif LEGACY not in html and UNKNOWN not in html:
         return html
-    edits = [(MAP, OLD_DISPLAY, DISPLAY), (SCOPE, OLD_SCOPED, SCOPED),
+    edits = [(MAP, OLD_DISPLAY, AETNA_DISPLAY if affected else DISPLAY), (SCOPE, OLD_SCOPED, SCOPED),
              (MESSAGE, OLD_NOTICE, NOTICE)]
     if LINK in html:
         edits.append((LINK, OLD_ALIAS, ALIAS))
