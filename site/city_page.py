@@ -240,6 +240,8 @@ def build(slug, template, embed, rvu, med_all, t5, out, hosp_index=None, arb_fil
     os.makedirs(out, exist_ok=True)
     pre, T, post = split(open(template, encoding='utf-8').read())
     E = json.load(open(embed))
+    if 'price_selection' in E:
+        review_hold('staging output requires a reviewed release')
     lines = sum(c.get('n', 0) for c in E['codes'].values()); have = sum(c in E['codes'] for c in FEATURED)
     if lines == 0 or have < FEATURED_MIN:
         sys.exit(f'STOP: the {name} build looks broken: {len(E["codes"])} codes, {lines} rate lines, {have} of 89 featured codes')
@@ -472,6 +474,73 @@ def make_map(A, E, s3, B, written, prefix, page):
     except Exception as e: print('map left off this page:', e); return None
 
 
+# A reviewed edition binds the page, lookup positions, versioned history and
+# both legacy routes. A different edition needs a new review before replacing it.
+REVIEWED = {
+    'alaska': {
+        'prefix': 'site/every-st/alaska/2026-12/',
+        'hospital': 'site/every-st/alaska/2026-11/hosp/r20261207-172620/h/',
+        'input': 'f73f93dc98df9ef5f19fe8abe599fec34f3fc12b604d2f35152e2d44ac99ce37',
+        'pricing': '2e03cd3c4da711bee071d103a648fd051d3d93f01ae155f6e8e1fa786f172739',
+        'files': {
+            "site/alaska/price-finder/rates-247446fe1e3cc588/45378.txt": "c1a2b9902dcd2c5c17348ffeac82417c04a0075845dc6b687098caea6c18bb29",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/66984.txt": "afe64d2675e9ac24436da13a25d656c39ec9526fd54713e04ba724af4d924774",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/70551.txt": "3b33e7d8cd0c4667324bfadd2a2d8a25425c7bbf2a4a5b0d59f8c815b1d97137",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/71046.txt": "a420be3f7460d08c5bb3ae1219d79634d83ed35fecd1ae37ace18efe937b457f",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/73721.txt": "fd31d3d309ac9346ec6d6dd5c331733e521d6296c8835f415b3d5900fc258ad1",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/80053.txt": "c7f106ac43badd913119c7249bedc65b761b379c62b8b3730b8d1dcd2f84365e",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/93000.txt": "6e8add8e6ea42fa500a0453d074eaeedf9ce51a1e3a2349962c3e2578a9d87ab",
+            "site/alaska/price-finder/rates-247446fe1e3cc588/99213.txt": "51718914dc6c18ee63bf91294a96611795ff2d2add637bcd0a2fb713fc4f7c83",
+            "functions/alaska/price-finder/pf/h/[code].js": "d3703c180b88925bcb4a326a80619834d1d36b075d4ee4e50b8adc2515fed82c",
+            "functions/alaska/price-finder/pf/t/[code].js": "248cff311aece8e14163be29ac3cc1c52961d1e5f47b302df016e2fec9916da7"
+        }
+    }
+}
+
+
+def review_hold(reason):
+    # hosp_area treats this as a terminal hold, not a retryable deployment failure.
+    sys.exit('STOP: held by the audit gate: reviewed prices require reconciliation: ' + reason)
+
+
+def pricing_digest(html):
+    """Allow site-wide branding edits without accepting a different lookup, loader or history UI."""
+    import hashlib
+    h = hashlib.sha256()
+    for start, end in [(TAG, '</script>'), ('const reviewedFiles = ', 'const store = {'),
+                       ('function historicalRates(', 'function hospBoard()')]:
+        if html.count(start) != 1:
+            review_hold('missing or duplicate price section')
+        block, boundary, _ = html.split(start, 1)[1].partition(end)
+        if not boundary:
+            review_hold('incomplete price section')
+        h.update(block.encode('utf-8') + b'\0')
+    return h.hexdigest()
+
+
+def check_review_input(review, prefix, hospital, page):
+    import hashlib
+    from pathlib import Path
+    if (prefix, hospital) != (review['prefix'], review['hospital']):
+        review_hold('source edition changed')
+    data = split(Path(page).read_text(encoding='utf-8'))[1]
+    if hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest() != review['input']:
+        review_hold('page data changed')
+
+
+def reviewed_page(review, directory, slug):
+    import hashlib
+    from pathlib import Path
+    for name, digest in review['files'].items():
+        path = Path(directory, name)
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            review_hold('page, history or route changed')
+    page = Path(directory, 'site', slug, 'price-finder', 'index.html')
+    if not page.is_file() or pricing_digest(page.read_text(encoding='utf-8')) != review['pricing']:
+        review_hold('reviewed pricing changed')
+    return page
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('city'); ap.add_argument('--deploy', action='store_true'); ap.add_argument('--out', default='/tmp/city')
@@ -481,7 +550,12 @@ def main():
     A = ap.parse_args()
     if A.city not in CITIES: sys.exit(f'unknown city {A.city!r}; choose one of {", ".join(CITIES)}')
     name = CITIES[A.city][0]
+    review = REVIEWED.get(A.city)
+    if review and not A.check and not A.template and (A.map_only or not A.deploy):
+        review_hold('cannot write a separate unreviewed page')
     os.makedirs(A.out, exist_ok=True)
+    if review and A.city in _regions.REGIONS:
+        review_hold('regional replacement')
     if A.city in _regions.REGIONS and A.city not in _regions.ALONGSIDE:   # Oct 31, 2026: California's address links to its regions
         return landing_page(A)
     if A.template:   # offline test: local files only
@@ -533,24 +607,38 @@ def main():
         sys.exit(f'STOP: the {name} page is {os.path.getsize(page) / 2**20:.1f} MiB; the website host takes files up to 25 MiB. '
                  f'Split it into regional pages (site/regions.py) like California.')
     print(f'page size: {os.path.getsize(page) / 2**20:.1f} MiB (the website host takes up to 25 MiB)', flush=True)   # Nov 1, 2026: hosp_area.py records it and warns near the limit
+    def locked_archive():
+        d = f'{A.out}/deploy'; shutil.rmtree(d, ignore_errors=True)
+        import deploy_lock; deploy_lock.acquire(s3, B, f'{A.city} Price Finder page')   # Nov 8, 2026: one site deploy at a time
+        s3.download_file(B, 'site/deploy/current.tgz', f'{A.out}/site.tgz')
+        with tarfile.open(f'{A.out}/site.tgz') as t: t.extractall(d)
+        if not os.path.isdir(f'{d}/functions/price-finder') or not os.path.isfile(f'{d}/site/price-finder/index.html'):
+            sys.exit('STOP: site/deploy/current.tgz does not have the expected site/ and functions/ folders; nothing deployed')
+        return d
+
+    if review:
+        check_review_input(review, prefix, hdir, page)
+        if not E.get('CLOUDFLARE_API_TOKEN'):
+            sys.exit('Missing deploy credential')
+        d = locked_archive()
+        # Reuse the approved release under the same lock as the subsequent
+        # deployment. Never copy old indexed rows into a new lookup table.
+        shutil.copyfile(reviewed_page(review, d, A.city), page)
     gsnap = None
     if A.deploy and not A.map_only:   # Nov 9, 2026 (Betsy): the audit's rule checks before anything goes live (site/audit_gate.py)
         import audit_gate
         ok, gmsg, gsnap = audit_gate.check(page, A.city, f'/{A.city}/price-finder/', {'t': prefix + 't/', 'h': hdir}, s3, B)
         print(gmsg, flush=True)
         if not ok: sys.exit(f'STOP: held by the audit gate (Critical findings above); the live {name} page is unchanged')
-    maps = make_map(A, E, s3, B, written, prefix, page)
-    s3.upload_file(page, B, f'site/deploy/cities/{A.city}/price-finder.html')
+    maps = False if review else make_map(A, E, s3, B, written, prefix, page)
+    if not review: s3.upload_file(page, B, f'site/deploy/cities/{A.city}/price-finder.html')
     if A.map_only: print('map files and page saved in', A.out, '(not deployed)'); return
     if not A.deploy: print('built, not deployed (run with deploy on to publish)'); return
     if not E.get('CLOUDFLARE_API_TOKEN'): sys.exit('CLOUDFLARE_API_TOKEN is not set; built but not deployed')
     # deploy: same steps as orchestrate.publish
-    d = f'{A.out}/deploy'; shutil.rmtree(d, ignore_errors=True)
-    import deploy_lock; deploy_lock.acquire(s3, B, f'{A.city} Price Finder page')   # Nov 8, 2026: one site deploy at a time
-    s3.download_file(B, 'site/deploy/current.tgz', f'{A.out}/site.tgz')
-    with tarfile.open(f'{A.out}/site.tgz') as t: t.extractall(d)
-    if not os.path.isdir(f'{d}/functions/price-finder') or not os.path.isfile(f'{d}/site/price-finder/index.html'):
-        sys.exit('STOP: site/deploy/current.tgz does not have the expected site/ and functions/ folders; nothing deployed')
+    if not review:
+        d = locked_archive()
+    import deploy_lock
     import prev_month   # Nov 30, 2026 (Betsy): keep last month's page when a new month replaces it (site/prev_month.py)
     prev_month.keep_outgoing(s3, B, A.city, d, prefix, name)
     os.makedirs(f'{d}/site/{A.city}/price-finder', exist_ok=True)
@@ -559,19 +647,21 @@ def main():
         os.makedirs(f'{d}/site/{A.city}/price-finder/pf/g', exist_ok=True)
         shutil.copy(f'{A.out}/geo.json', f'{d}/site/{A.city}/price-finder/pf/g/geo.json')
         shutil.copy(f'{A.out}/basemap.json', f'{d}/site/{A.city}/price-finder/basemap.json')
-    os.makedirs(f'{d}/site/{A.city}/price-finder/pf/q', exist_ok=True)
-    dq = f'{d}/site/price-finder/pf/q/quality.txt'
-    empty_quality(dq if os.path.isfile(dq) else None, f'{d}/site/{A.city}/price-finder/pf/q/quality.txt')
-    live_list(d, A.city, f'{name}, {CITIES[_regions.PARENT[A.city]][0]}' if A.city in _regions.PARENT else name)   # region: 'Bay Area, California'
-    fn = f'{d}/functions/{A.city}/price-finder/pf/t'; os.makedirs(fn, exist_ok=True)
-    open(f'{fn}/[code].js', 'w').write(FUNC.format(name=name, prefix=json.dumps(prefix)))
-    fh = f'{d}/functions/{A.city}/price-finder/pf/h'
-    if hidx:   # per-code hospital lines, same function pointed at the area's hosp/h/ folder
-        os.makedirs(fh, exist_ok=True)
-        open(f'{fh}/[code].js', 'w').write(FUNC.format(name=name, prefix=json.dumps(hdir)).replace("PREFIX + 't/' + code", "PREFIX + code"))
-    else: shutil.rmtree(fh, ignore_errors=True)
+    if not review:
+        os.makedirs(f'{d}/site/{A.city}/price-finder/pf/q', exist_ok=True)
+        dq = f'{d}/site/price-finder/pf/q/quality.txt'
+        empty_quality(dq if os.path.isfile(dq) else None, f'{d}/site/{A.city}/price-finder/pf/q/quality.txt')
+        live_list(d, A.city, f'{name}, {CITIES[_regions.PARENT[A.city]][0]}' if A.city in _regions.PARENT else name)   # region: 'Bay Area, California'
+        fn = f'{d}/functions/{A.city}/price-finder/pf/t'; os.makedirs(fn, exist_ok=True)
+        open(f'{fn}/[code].js', 'w').write(FUNC.format(name=name, prefix=json.dumps(prefix)))
+        fh = f'{d}/functions/{A.city}/price-finder/pf/h'
+        if hidx:   # per-code hospital lines, same function pointed at the area's hosp/h/ folder
+            os.makedirs(fh, exist_ok=True)
+            open(f'{fh}/[code].js', 'w').write(FUNC.format(name=name, prefix=json.dumps(hdir)).replace("PREFIX + 't/' + code", "PREFIX + code"))
+        else: shutil.rmtree(fh, ignore_errors=True)
     env = dict(E, CLOUDFLARE_ACCOUNT_ID=E['R2_ACCOUNT_ID'])
     subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sitewide.py'), d], check=True)   # name, Units look, share image (Oct 18)
+    if review: reviewed_page(review, d, A.city)
     with pages_spill.offload(d):   # Nov 2, 2026: keeps the deploy under Cloudflare's 20,000-file limit
         r = subprocess.run(['npx', '--yes', 'wrangler@3.114.0', 'pages', 'deploy', 'site', '--project-name', 'upfront-dfw-preview', '--branch', 'main',
                             '--commit-dirty=true'], cwd=d, env=env, capture_output=True, text=True)

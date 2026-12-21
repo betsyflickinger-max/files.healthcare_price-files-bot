@@ -13,7 +13,8 @@ def test_old():
  with pytest.raises(ValueError):attr.network(['price_network'])
 
 @pytest.mark.parametrize('enabled',[False,True])
-def test_pipeline(tmp_path,monkeypatch,enabled):
+@pytest.mark.parametrize('strict',[False,True])
+def test_pipeline(tmp_path,monkeypatch,enabled,strict):
  path=ROOT/'insurers/pipeline'
  sys.path.insert(0,str(path))
  reader=Path(os.environ.get('TEST_MRFROWS',str(path/'mrfrows/mrfrows')))
@@ -42,7 +43,7 @@ def test_pipeline(tmp_path,monkeypatch,enabled):
  import textwrap,blues
  source=(ROOT/'site/every_code.py').read_text()
  env=dict(con=duckdb.connect(),blues=blues,loc=loc,locm=g['MEMB']/'fixture.parquet',
-          pf='true',mj=True,FR=True,TRACE=enabled,network_attribution=attr,tag='fixture',log=Mock())
+          pf='true',mj=True,FR=True,STRICT_SELECTION=strict,TRACE=enabled,network_attribution=attr,tag='fixture',log=Mock())
  import ast
  for stmt in ast.parse(source).body:
   if isinstance(stmt,ast.Assign) and getattr(stmt.targets[0],'id',None) in ('SHORT','NET','KEY','TYPE'):
