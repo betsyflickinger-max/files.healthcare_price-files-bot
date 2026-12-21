@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 import boto3
@@ -54,10 +55,21 @@ def seed(data, targets):
             print('Different research index present. No changes made.')
             return
     for client, bucket in missing:
+        options = {'IfNoneMatch': '*'}
+        # Same single-writer B2 path as insurers/repair_dec_c2.py. Board runs
+        # are serialized, and this is the sole producer of the initial snapshot.
+        if client.meta.endpoint_url.rstrip('/').endswith('.backblazeb2.com'):
+            time.sleep(3)
+            if read(client, bucket) is not None:
+                raise RuntimeError('Index appeared during delivery')
+            options = {}
         client.put_object(Bucket=bucket, Key=KEY, Body=data, ContentType='application/json',
-                          CacheControl='no-store', IfNoneMatch='*')
+                          CacheControl='no-store', **options)
+        if not options:
+            time.sleep(3)
         if read(client, bucket) != data:
             raise RuntimeError('Research index readback failed')
+        print('Verified new copy in', 'R2' if options else 'B2')
     print('Research index verified. New copies:', len(missing))
 
 
