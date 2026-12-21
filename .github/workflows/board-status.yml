@@ -57,6 +57,23 @@ jobs:
       - name: Copy bot health + visitors files to R2 for the private control center (files.healthcare/control)
         continue-on-error: true
         run: python board/to_r2_control.py out/board 'ops_*.json' 'visitors_*.json' status.json month_behind.json
+      - name: Read the approved research snapshot from the private dashboard
+        if: github.ref == 'refs/heads/main'
+        id: research_input
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: betsyflickinger-max/files.healthcare-dashboard-data
+          ref: cf259b6db286f0395780514671bf8c019e818e4c
+          token: ${{ secrets.DASHBOARD_DATA_TOKEN }}
+          persist-credentials: false
+          path: private-research-input
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /research_index.json
+      - name: Seed the private Research tab only when absent
+        if: steps.research_input.outcome == 'success'
+        continue-on-error: true
+        run: python board/seed_research.py private-research-input/research_index.json
       - name: Publish to the private repo (branch board-status)
         env:
           DATA_TOKEN: ${{ secrets.DASHBOARD_DATA_TOKEN }}
