@@ -295,7 +295,7 @@ def main():
         st.update(stage='build1', started=time.strftime('%Y-%m-%d %H:%M'), hosp_changed=len(todo), hosp_total=len(jobs))
         try: st['fieldrules'] = time.strftime('%Y-%m-%d') if json.load(open(os.path.join(HERE, 'build_defaults.json'))).get('fieldrules') and not REBUILD else False   # Nov 4 (every_code.py FIELDRULES; the date is the expiry cutoff)
         except Exception: st['fieldrules'] = False
-        st['components'] = bool(st['fieldrules'])
+        st['components'] = 2 if st['fieldrules'] else 0
         if E.get('NETWORK_TRACE') == '1' and not REBUILD: st['network_trace'] = '1'
         log(len(todo), 'of', len(jobs), 'hospital files changed')
     if st['stage'] == 'build1':
@@ -314,7 +314,7 @@ def main():
         # to disk: "No space left on device" within minutes, every restart, and no batch finished in 90 minutes. SPLIT=4 cuts
         # each batch into 4 pieces (every_code.py: a quarter of the codes each), so each worker's spill is about a quarter.
         if st.get('network_trace') == '1': common['NETWORK_TRACE'] = '1'
-        if st.get('components'): common['COMPONENT_RULES'] = '1'
+        if st.get('components'): common['COMPONENT_RULES'] = str(int(st['components']))
         if st.get('fieldrules'): common['FIELDRULES'] = st['fieldrules'] if isinstance(st['fieldrules'], str) else '1'
         ins_done = exists(TOUT + 'embed.json')
         for n_ in range(N_INS):

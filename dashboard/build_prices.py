@@ -161,7 +161,7 @@ def partial_fee(labels, row):
     # and legacy rows without a label index. Check before the provider minimum.
     idx = row[10] if len(row) > 10 else None
     return (isinstance(idx, int) and 0 <= idx < len(labels)
-            and "partial service only" in labels[idx])
+            and ("partial service only" in labels[idx] or "comparison withheld" in labels[idx]))
 
 
 def build_market(key, m):

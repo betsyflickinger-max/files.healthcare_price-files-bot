@@ -638,7 +638,7 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
             # Finder with its label but isn't one of the page's prices. every_code.py only makes one a headline when the
             # provider lists nothing else. Checked before the low/high flags so these never count as "unusually low".
             lb_ = D['labs'][r[10]] if len(r) > 10 and r[10] is not None and 0 <= r[10] < len(D.get('labs') or []) else ''
-            if 'partial service only' in lb_ or NOT_WHOLE.search(lb_) or (k == 'fac' and PART_FAC.search(lb_)):
+            if 'comparison withheld' in lb_ or 'partial service only' in lb_ or NOT_WHOLE.search(lb_) or (k == 'fac' and PART_FAC.search(lb_)):
                 continue
             if r[2]:                     # percent of billed charges
                 pct[k].add((fi, r[0]))
