@@ -14,6 +14,10 @@ class VersionedPage(unittest.TestCase):
             ('wyoming', True, False, True),
             ('wyoming', False, True, True),
             ('wyoming', True, True, True),
+            ('hawaii', False, False, False),
+            ('hawaii', True, False, True),
+            ('hawaii', False, True, True),
+            ('hawaii', True, True, True),
             ('montana', True, True, False),
         ]:
             with self.subTest(slug=slug, marker=marker, rates=rates), tempfile.TemporaryDirectory() as tmp:
