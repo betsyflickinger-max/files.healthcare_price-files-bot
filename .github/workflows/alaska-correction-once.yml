@@ -60,7 +60,13 @@ jobs:
           SAVE = 'site/deploy/recovery/' + BASE + '/'
           PROJECT = 'upfront-dfw-preview'
           CODES = '45378 66984 70551 71046 73721 80053 93000 99213'.split()
-          ENV = os.environ
+          def settings(source):
+              env = dict(source)
+              for key in source:
+                  if key.startswith(('R2_', 'SITE_R2_', 'STORAGE_', 'CLOUDFLARE_')):
+                      env[key] = ''.join(source[key].split())
+              return env
+          ENV = settings(os.environ)
           def require(ok):
               if not ok:
                   raise RuntimeError('Release check failed')
@@ -225,7 +231,8 @@ jobs:
 
           def main():
               require(json.loads(Path('site/month_hold.json').read_bytes())['hold'] is True)
-              require(ENV['STORAGE_ENDPOINT'].endswith('.backblazeb2.com'))
+              require(re.fullmatch(r'[0-9a-f]{32}', ENV['CLOUDFLARE_ACCOUNT_ID']))
+              require(re.fullmatch(r'https://[a-z0-9.-]+[.]backblazeb2[.]com', ENV['STORAGE_ENDPOINT']))
               def client(endpoint,region,prefix):
                   return boto3.client('s3',endpoint_url=endpoint,region_name=region,
                                       aws_access_key_id=ENV[prefix+'ACCESS_KEY_ID'],aws_secret_access_key=ENV[prefix+'SECRET_ACCESS_KEY'],
