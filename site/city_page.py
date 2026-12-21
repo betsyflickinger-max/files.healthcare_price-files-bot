@@ -498,6 +498,19 @@ REVIEWED = {
 }
 
 
+def protect_versioned_page(directory, slug):
+    """Only an explicit reviewed release can replace a versioned Wyoming page."""
+    if slug != 'wyoming':
+        return
+    from pathlib import Path
+    root = Path(directory) / 'site' / slug / 'price-finder'
+    page = root / 'index.html'
+    # Either half of a partial installation also needs reconciliation.
+    if any(root.glob('rates-*')) or (page.is_file() and
+            'reviewedFiles' in page.read_text(encoding='utf-8')):
+        review_hold('versioned Wyoming page or rate files already installed')
+
+
 def review_hold(reason):
     # hosp_area treats this as a terminal hold, not a retryable deployment failure.
     sys.exit('STOP: held by the audit gate: reviewed prices require reconciliation: ' + reason)
@@ -630,13 +643,18 @@ def main():
         ok, gmsg, gsnap = audit_gate.check(page, A.city, f'/{A.city}/price-finder/', {'t': prefix + 't/', 'h': hdir}, s3, B)
         print(gmsg, flush=True)
         if not ok: sys.exit(f'STOP: held by the audit gate (Critical findings above); the live {name} page is unchanged')
+    # Check the same locked archive we will publish, before saving the page.
+    guarded = A.city == 'wyoming' and A.deploy and not A.map_only and not review
+    if guarded:
+        d = locked_archive()
+        protect_versioned_page(d, A.city)
     maps = False if review else make_map(A, E, s3, B, written, prefix, page)
     if not review: s3.upload_file(page, B, f'site/deploy/cities/{A.city}/price-finder.html')
     if A.map_only: print('map files and page saved in', A.out, '(not deployed)'); return
     if not A.deploy: print('built, not deployed (run with deploy on to publish)'); return
     if not E.get('CLOUDFLARE_API_TOKEN'): sys.exit('CLOUDFLARE_API_TOKEN is not set; built but not deployed')
     # deploy: same steps as orchestrate.publish
-    if not review:
+    if not review and not guarded:
         d = locked_archive()
     import deploy_lock
     import prev_month   # Nov 30, 2026 (Betsy): keep last month's page when a new month replaces it (site/prev_month.py)
