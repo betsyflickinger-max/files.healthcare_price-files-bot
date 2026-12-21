@@ -498,9 +498,12 @@ REVIEWED = {
 }
 
 
+VERSIONED_MARKETS = frozenset({'wyoming', 'hawaii'})
+
+
 def protect_versioned_page(directory, slug):
-    """Only an explicit reviewed release can replace a versioned Wyoming page."""
-    if slug != 'wyoming':
+    """Only an explicit reviewed release can replace a versioned market page."""
+    if slug not in VERSIONED_MARKETS:
         return
     from pathlib import Path
     root = Path(directory) / 'site' / slug / 'price-finder'
@@ -508,7 +511,7 @@ def protect_versioned_page(directory, slug):
     # Either half of a partial installation also needs reconciliation.
     if any(root.glob('rates-*')) or (page.is_file() and
             'reviewedFiles' in page.read_text(encoding='utf-8')):
-        review_hold('versioned Wyoming page or rate files already installed')
+        review_hold('versioned market page or rate files already installed')
 
 
 def review_hold(reason):
@@ -644,7 +647,7 @@ def main():
         print(gmsg, flush=True)
         if not ok: sys.exit(f'STOP: held by the audit gate (Critical findings above); the live {name} page is unchanged')
     # Check the same locked archive we will publish, before saving the page.
-    guarded = A.city == 'wyoming' and A.deploy and not A.map_only and not review
+    guarded = A.city in VERSIONED_MARKETS and A.deploy and not A.map_only and not review
     if guarded:
         d = locked_archive()
         protect_versioned_page(d, A.city)
