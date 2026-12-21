@@ -1,0 +1,256 @@
+name: Deploy verified Alaska correction
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/alaska-correction-once.yml]
+permissions:
+  contents: read
+concurrency:
+  group: alaska-correction-once
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install boto3==1.39.10 cryptography==46.0.3
+      - name: Deploy verified Alaska correction
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          R2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '1'
+        shell: python
+        run: |
+          """One locked Alaska page change. Only the private, reviewed payload may be installed."""
+          import hashlib, hmac, io, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.request, zipfile
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          sys.path.insert(0, 'site')
+          import deploy_lock as lock
+          import pages_spill
+
+          BASE = 'ce310a2aaf0230f619a05c2b693004addc5fdd6d3d32644c8e8b8bfa4c9cde72'
+          OLD = 'ad43b3d5-ab34-4122-8946-dd6fdb600f5a'
+          BEFORE = '89bd3af9b7a9286b2368eb75c0c661153a6d0a8cd241a63ad898b9f32fcb7cea'
+          PACK = '247446fe1e3cc5888dd6f8fca8b74cfd50d919ecf773cc8bc918012b6b10f9b1'
+          KEY = 'site/deploy/current.tgz'
+          SAVE = 'site/deploy/recovery/' + BASE + '/'
+          PROJECT = 'upfront-dfw-preview'
+          CODES = '45378 66984 70551 71046 73721 80053 93000 99213'.split()
+          ENV = os.environ
+          def require(ok):
+              if not ok:
+                  raise RuntimeError('Release check failed')
+          def sha(z):
+              return hashlib.sha256(z).hexdigest()
+          def digest(p):
+              with p.open('rb') as f:
+                  return hashlib.file_digest(f,'sha256').hexdigest()
+          def cloud(path='',method='GET'):
+              url='https://api.cloudflare.com/client/v4/accounts/'+ENV['CLOUDFLARE_ACCOUNT_ID']+'/pages/projects/'+PROJECT+path
+              req=urllib.request.Request(url,method=method,headers={'Authorization':'Bearer '+ENV['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  data=json.load(response)
+              require(data['success'])
+              return data['result']
+          def current():
+              return cloud()['canonical_deployment']
+          def inventory(c,b):
+              for prefix,pin in [
+                  ('site/every-st/alaska/2026-12/t/','0b45d5288bd0c93408049e0f43a25b011119e2ad7bf5bf402e9f3c3da7b5f84b'),
+                  ('site/every-st/alaska/2026-11/hosp/r20261207-172620/h/','936c8329749482241241cf345cd949cbe318f86fa776470d439008f58c94f851')]:
+                  seen={}
+                  for i,page in enumerate(c.get_paginator('list_objects_v2').paginate(Bucket=b,Prefix=prefix)):
+                      require(i<3)
+                      for x in page['Contents']:
+                          seen[x['Key'][len(prefix):]]=[x['Size'],x['ETag']]
+                  require(sha(json.dumps(seen,sort_keys=True).encode())==pin)
+          def get_package(c,b):
+              obj=c.get_object(Bucket=b,Key='private/releases/'+PACK+'.bin')
+              require(obj['ContentLength']==1900927)
+              encrypted=obj['Body'].read()
+              cipher=AESGCM(hmac.digest(ENV['SITE_R2_SECRET_ACCESS_KEY'].strip().encode(),b'alaska-release-v1','sha256'))
+              data=cipher.decrypt(encrypted[:12],encrypted[12:],PACK.encode())
+              require(sha(data)==PACK)
+              return data
+          def stage(root,data):
+              require(sha(data)==PACK)
+              page=root/'site/alaska/price-finder/index.html'
+              require(digest(page)==BEFORE)
+              for path,pin in [('site/alaska/price-finder/pf/q/quality.txt','42f5bfc416d2d338e19b4f7980d59360b6b1a6aa26e0f765978477bbe3298ea8'),
+                               ('site/price-finder/map.js','74897882989b43a9c2936e7ce6c10ebd8ef33ca2d62abc7cd98a3454663b4b96'),
+                               ('functions/alaska/price-finder/pf/t/[code].js','248cff311aece8e14163be29ac3cc1c52961d1e5f47b302df016e2fec9916da7'),
+                               ('functions/alaska/price-finder/pf/h/[code].js','d3703c180b88925bcb4a326a80619834d1d36b075d4ee4e50b8adc2515fed82c')]:
+                  require(digest(root/path)==pin)
+              with zipfile.ZipFile(io.BytesIO(data)) as z:
+                  require(sorted(z.namelist())==['page.html']+['t/'+code+'.txt' for code in CODES])
+                  return install(page,z)
+          def view(root,dest,changed):
+              require((root/'functions/costs/[[path]].js').is_file())
+              shutil.copytree(root/'functions',dest/'functions')
+              count=0
+              for p in (root/'site').rglob('*'):
+                  if p.is_file() and not pages_spill.PAGE.match(p.relative_to(root/'site').as_posix()):
+                      target=dest/p.relative_to(root)
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      os.link(p,target)
+                      count+=1
+              require(0<count<20000 and all((dest/p.relative_to(root)).is_file() for p in changed))
+              return count
+
+          def publish(dest):
+              clean={k:ENV[k] for k in ('HOME','PATH','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GITHUB_SHA')}
+              clean.update(WRANGLER_SEND_METRICS='false',CI='true')
+              result=subprocess.run(['npx','--yes','wrangler@3.114.0','pages','deploy','site','--project-name',PROJECT,
+                                     '--branch','main','--commit-dirty=true','--commit-hash',ENV['GITHUB_SHA']],
+                                    cwd=dest,env=clean,capture_output=True,timeout=420)
+              require(result.returncode==0)
+              for _ in range(30):
+                  d=current()
+                  if d['id']!=OLD:
+                      require(d['deployment_trigger']['metadata']['commit_hash']==ENV['GITHUB_SHA'] and d['latest_stage']['status']=='success')
+                      return d['id']
+                  time.sleep(3)
+              raise RuntimeError('Release not confirmed')
+
+          def run(s,b,r,rb):
+              def head(key=KEY):
+                  return s.head_object(Bucket=b,Key=key)
+              def read():
+                  try:
+                      return json.loads(s.get_object(Bucket=b,Key=lock.KEY)['Body'].read(8192))
+                  except ClientError as e:
+                      if e.response['Error']['Code']=='NoSuchKey':
+                          return None
+                      raise
+              lock._read=read
+              def idle():
+                  require(current()['id']==OLD and head()['ETag']==original)
+                  require(all(d['latest_stage']['status'] in ('success','failure','canceled','skipped')
+                              for d in cloud('/deployments?env=production&per_page=5')))
+                  state=json.loads(s.get_object(Bucket=b,Key='site/builds/hosp-stc3-2026-12/state.json')['Body'].read(500000))
+                  require(state['stage']=='publication_failed')
+              initial=head()
+              require(initial['Metadata']['release-sha256']==BASE and initial['ContentLength']==632055685)
+              original=initial['ETag']
+              idle()
+              require(read() is None)
+              require(not s.list_objects_v2(Bucket=b,Prefix=SAVE,MaxKeys=1).get('Contents'))
+              package=get_package(r,rb)
+              print('Authenticated private package',flush=True)
+              root=Path('bundle')
+              oldfile=Path('old.tgz')
+              newfile=Path('new.tgz')
+              response=s.get_object(Bucket=b,Key=KEY,IfMatch=original)
+              require(response['ContentLength']==632055685)
+              with oldfile.open('xb') as f:
+                  for piece in response['Body'].iter_chunks(1024*1024):
+                      f.write(piece)
+              require(digest(oldfile)==BASE)
+              with tarfile.open(oldfile) as t:
+                  t.extractall(root,filter='data')
+              changed=stage(root,package)
+              dest=Path('publish')
+              print('Verified release inputs',view(root,dest,changed),flush=True)
+              with tarfile.open(newfile,'w:gz',compresslevel=4) as t:
+                  for p in sorted(root.iterdir()):
+                      t.add(p,arcname='./'+p.name)
+              require(newfile.stat().st_size<750000000)
+              revision=digest(newfile)
+              def save(file,key,pin):
+                  s.upload_file(str(file),b,key,ExtraArgs={'Metadata':{'release-sha256':pin}})
+                  h=head(key)
+                  require(h['Metadata']['release-sha256']==pin and h['ContentLength']==file.stat().st_size)
+              idle()
+              inventory(r,rb)
+              require(read() is None)
+              save(oldfile,SAVE+'before.tgz',BASE)
+              print('Verified rollback copy',flush=True)
+              idle()
+              require(read() is None)
+              token=lock.acquire(s,b,'Alaska Price Finder correction',wait_min=0)
+              def owned():
+                  require(read()['token']==token)
+              try:
+                  owned()
+                  idle()
+                  try:
+                      deployment=publish(dest)
+                      owned()
+                      require(current()['id']==deployment and head()['ETag']==original)
+                      save(newfile,KEY,revision)
+                      owned()
+                      require(current()['id']==deployment)
+                      record=dict(prior=BASE,release=revision,commit=ENV['GITHUB_SHA'],deployment=deployment,
+                                  files={p.relative_to(root).as_posix():digest(p) for p in changed})
+                      s.put_object(Bucket=b,Key=SAVE+'receipt.json',Body=json.dumps(record).encode())
+                      print('Verified deployment',deployment,revision,flush=True)
+                  except Exception:
+                      owned()
+                      d=current()
+                      if d['id']!=OLD and d['deployment_trigger']['metadata'].get('commit_hash')==ENV['GITHUB_SHA']:
+                          h=head()
+                          require(h['ETag']==original or h['Metadata'].get('release-sha256')==revision)
+                          cloud('/deployments/'+OLD+'/rollback','POST')
+                          if h['ETag']!=original:
+                              save(oldfile,KEY,BASE)
+                          require(current()['id']==OLD)
+                          print('Restored prior deployment',flush=True)
+                      raise
+              finally:
+                  lock.release()
+
+          def main():
+              require(json.loads(Path('site/month_hold.json').read_bytes())['hold'] is True)
+              require(ENV['STORAGE_ENDPOINT'].endswith('.backblazeb2.com'))
+              def client(endpoint,region,prefix):
+                  return boto3.client('s3',endpoint_url=endpoint,region_name=region,
+                                      aws_access_key_id=ENV[prefix+'ACCESS_KEY_ID'],aws_secret_access_key=ENV[prefix+'SECRET_ACCESS_KEY'],
+                                      config=Config(retries={'total_max_attempts':1}))
+              s=client(ENV['STORAGE_ENDPOINT'],ENV['STORAGE_REGION'] or 'auto','R2_')
+              r=client('https://'+ENV['CLOUDFLARE_ACCOUNT_ID']+'.r2.cloudflarestorage.com','auto','SITE_R2_')
+              run(s,ENV['R2_BUCKET'],r,ENV['SITE_R2_BUCKET'])
+
+          def install(page,z):
+              name='rates-'+PACK[:16]
+              directory=page.parent/name
+              directory.mkdir()
+              html=z.read('page.html')
+              old=b'fetch(`pf/t/${code}.txt`)'
+              require(html.count(old)==1)
+              updated=html.replace(old,('fetch(reviewedFiles[code] ? `'+name+'/${code}.txt` : `pf/t/${code}.txt`)').encode())
+              changed=[page]
+              for code in CODES:
+                  content=z.read('t/'+code+'.txt')
+                  require(sha(content.strip()).encode() in updated)
+                  target=directory/(code+'.txt')
+                  target.write_bytes(content)
+                  changed.append(target)
+              page.write_bytes(updated)
+              return changed
+
+          if __name__ == "__main__":
+              main()
