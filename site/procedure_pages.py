@@ -539,6 +539,12 @@ def file_date(e):
     return '-'.join(m.groups()) if m else e.get('date')
 
 
+# Match both the dated file and the legacy selector. File tokens recur.
+AETNA_DISPUTED = 'https://mrf.healthsparq.com/aetnacvs-egress.nophi.kyruushsq.com/prd/mrf/AETNACVS_I/ALICSI/2026-10-05/inNetworkRates/2026-10-05_pl-4xo-tr25_Aetna-Life-Insurance-Company.json.gz'
+AETNA_SELECTOR = 'Aetna|Open Access Select'
+UNVERIFIED = 'Network unverified'
+
+
 def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
     """Everything a procedure page shows, as plain data. Mirrors the Price Finder's own rules (see the page's main script):
     one line per provider per network = that provider's lowest standard rate (no modifier) in that network; $0 lines,
@@ -574,6 +580,8 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
         x = fac(fi)
         x.update(v=r[3], net=r[0], ins=nets[r[0]][0], plan=nets[r[0]][1], date=D['dates'][r[5]], url=D['urls'][r[6]], low=bool(r[4] & 2),
                  lab=(D['labs'][r[10]] if len(r) > 10 and r[10] is not None and 0 <= r[10] < len(D.get('labs') or []) else ''))
+        if D['nets'][r[0]] == AETNA_SELECTOR and x['url'] == AETNA_DISPUTED:
+            x['plan'] = UNVERIFIED
         return x
 
     # Facility fees count only for the kinds of places that do this service: hospitals and surgery centers, plus imaging
@@ -664,6 +672,12 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
     for e in allines:
         by_net.setdefault(e['net'], []).append(e)
     # each provider counted once per network (a provider can have several NPIs), so a network never shows more than the page total
+    # Preserve every per-source label and internal index. The aggregate cannot
+    # establish coverage, even when both endpoints come from another month.
+    uncertain = {e['net'] for group in per.values() for e in group.values()
+                 if e['ins'] == 'Aetna' and e['plan'] == UNVERIFIED}
+    for idx in uncertain:
+        nets[idx][1] = UNVERIFIED
     docs_by_net = {}
     if kind == 'fac' and not drg:   # Nov 7, 2026: no "doctor's fee" for hospital-stay codes (doctors don't bill DRGs; see pf-table.js)
         for (fi_, n_), e in per['doc'].items():
@@ -671,7 +685,7 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
             ok_ = (e['kind'] == 'P' and DOC_MDDO.search(nm_)) or (e['kind'] == 'G' and not LAB.search(nm_.lower()) and not IMAGING.search(nm_.lower()) and not NOT_HERE.search(nm_.lower()))
             if ok_ and 'derived' not in (e.get('lab') or ''):
                 docs_by_net.setdefault(n_, []).append(e['v'])
-    doc_mid = {n_: sorted(v)[len(v) // 2] for n_, v in docs_by_net.items() if len(v) >= 5}
+    doc_mid = {n_: sorted(v)[len(v) // 2] for n_, v in docs_by_net.items() if len(v) >= 5 and n_ not in uncertain}
     away_net = {}   # network -> state it's sold in, when that's not this page's state (plan_state, Nov 7)
     if st:
         for n_ in by_net:
@@ -731,7 +745,7 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
     # the biggest gap inside one network (what a patient on that plan could save by choosing where to go)
     gap = None
     for n, es in by_net.items():
-        if n in flat or len({(e['name'], e['city']) for e in es}) < 5:
+        if n in uncertain or n in flat or len({(e['name'], e['city']) for e in es}) < 5:
             continue
         if gap is None or es[-1]['v'] - es[0]['v'] > gap['hi']['v'] - gap['lo']['v']:
             gap = {'ins': nets[n][0], 'plan': nets[n][1], 'lo': es[0], 'hi': es[-1]}
@@ -796,6 +810,7 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
         byp.setdefault((e['name'], e['city']), []).append(e)
     spread = None
     for (nm, ct), es in byp.items():
+        es = [e for e in es if e['net'] not in uncertain]
         if len({x['net'] for x in es}) >= 3 and es[0]['v'] >= 10:
             r = es[-1]['v'] / es[0]['v']
             if spread is None or r > spread['x']:
@@ -824,7 +839,7 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
                 r_[2].add((e['name'], e['city']))
         mlr = {k_: [a_, b_, len(c_)] for k_, (a_, b_, c_) in mlr.items()}
     return {
-        'mlr': mlr,
+        'aetna_reviewed': True, 'mlr': mlr,
         'code': code, 'name': C['name'], 'common': SEARCH_NAMES.get(code, (None,))[0] or re.sub(r'\s*\([^)]*\)', '', C['name']).strip(), 'cat': C.get('cat', ''), 'type': C.get('type', ''), 'drg': drg, 'kind': kind,
         'lines': len(lines), 'providers': len({(e['name'], e['city']) for e in allines}), 'networks': networks,
         'lo': lines[0] if lines else None, 'hi': lines[-1] if lines else None, 'lowest': lowest,
@@ -1259,7 +1274,8 @@ def stands_out(S, area):
         out.append(f"Same place, different insurer: at {esc(sp['name'])}{', ' + esc(sp['city']) if sp['city'] else ''}, the published rate runs from "
                    f"{money(sp['lo']['v'])} ({esc(netname(sp['lo']['ins'], sp['lo']['plan']))}) to {money(sp['hi']['v'])} "
                    f"({esc(netname(sp['hi']['ins'], sp['hi']['plan']))}), {sp['x']:.1f} times as much.")
-    nets = [n for n in S['networks'] if not n['flat']]
+    nets = [n for n in S['networks'] if not n['flat']
+            and not (n['ins'] == 'Aetna' and n['plan'] == UNVERIFIED)]
     if len(nets) >= 3:
         a, b = nets[0], max(nets, key=lambda n: n['lo']['v'])
         if b['lo']['v'] > a['lo']['v']:
@@ -2071,6 +2087,13 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
             for c in codes:
                 S = summaries.get((a['slug'], c))
                 if not S:
+                    continue
+                # A retry can carry older summaries with only the two endpoints.
+                # Keep the pulled page intact when intermediate sources are unknown.
+                if not S.get('aetna_reviewed') and any(
+                        n.get('ins') == 'Aetna' and n.get('plan') == 'Open Access Select'
+                        for n in S.get('networks', [])):
+                    print('Retained cached procedure pending Aetna source review', au, c)
                     continue
                 ps = slugs[c]
                 others = [(o['name'], f"/costs/{area_url_slug(o['slug'])}/{ps}/") for o in live if o is not a and (o['slug'], c) in summaries]
