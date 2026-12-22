@@ -24,6 +24,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import procedure_exports as exports
 import procedure_pages as pp   # noqa: E402
 import sitewide as sw          # noqa: E402
 
@@ -160,6 +161,12 @@ def build_area(site_dir, store, slug, threads=16, shard=0, of=1):
         others = [(others_by[s][0], f'/costs/{others_by[s][1]}/{ps}/') for s in live if s != slug and c in live[s] and s in others_by]
         related = [(P['names'][x], f'/costs/{au}/{slugs[x]}/') for x in codes if x != c and P['cats'].get(x) == S['cat']][:12]
         html_ = pp.procedure_page(a, S, others, related, med_area, a['path'], au, ps)
+        if exports.enabled():
+            data = exports.csv_bytes(S,a,pp.TODAY,pp.SITE)
+            html_ = exports.mark(html_,data)
+            if data is not None:
+                put(store, f'{au}/{ps}/prices.csv',data,'text/csv; charset=utf-8')
+            S.pop('csv',None)
         put(store, f'{au}/{ps}/index.html', html_, 'text/html; charset=utf-8')
         rows = S.pop('csv', None)
         if rows is not None:
@@ -284,6 +291,10 @@ export async function onRequest(ctx) {
   return new Response(ctx.request.method === 'HEAD' ? null : obj.body, {headers: h});
 }
 '''
+
+
+if exports.enabled():
+    FUNCTION_JS = exports.guarded(FUNCTION_JS)
 
 
 def main():

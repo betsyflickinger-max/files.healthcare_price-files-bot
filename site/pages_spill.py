@@ -82,13 +82,16 @@ def count(site):
 
 @contextmanager
 def offload(d):
+    protected = frozenset()
     site, hold = os.path.join(d, "site"), os.path.join(d, ".spilled")
     if os.path.isdir(os.path.join(d, "functions")):
         sys.path.insert(0, HERE)
         import more_pages
         fdir = os.path.join(d, "functions", "costs")
         os.makedirs(fdir, exist_ok=True)
-        open(os.path.join(fdir, "[[path]].js"), "w").write(more_pages.FUNCTION_JS)
+        from procedure_release import checked_router
+        router, protected = checked_router(d, more_pages.FUNCTION_JS)
+        open(os.path.join(fdir, "[[path]].js"), "w").write(router)
     files = []
     for root, _, fs in os.walk(site):
         for f in fs:
@@ -99,6 +102,8 @@ def offload(d):
     have = _etags(s3, b)
     todo = []
     for rel in files:
+        if rel[len("costs/"):].rsplit("/", 1)[0] in protected:
+            continue  # retain rollback originals until the next reviewed version
         body = open(os.path.join(site, rel), "rb").read()
         key = PFX + rel[len("costs/"):]
         if have.get(key) != hashlib.md5(body).hexdigest():
