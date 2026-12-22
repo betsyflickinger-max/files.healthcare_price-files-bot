@@ -239,7 +239,7 @@ class Store:
         try:
             body = self.s3.get_object(Bucket=self.B, Key=pre + code + '.txt')['Body'].read().decode()
         except Exception as err:
-            if getattr(self, 'strict', False) and not batches.missing(err):
+            if (getattr(self, 'strict', False) or area['slug'] in getattr(self, 'guarded_markets', ())) and not batches.missing(err):
                 raise
             return None
         return decode(body)
@@ -549,7 +549,36 @@ AETNA_SELECTOR = 'Aetna|Open Access Select'
 UNVERIFIED = 'Network unverified'
 
 
-def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
+class HospitalLimitError(ValueError):
+    pass
+
+
+def hospital_limits(h, sources):
+    # The per-code writer records omitted group counts by category and source slot.
+    if h is not None and not isinstance(h, dict):
+        raise HospitalLimitError('invalid hospital data')
+    if h is None or 'x' not in h:
+        return None
+    counts = h['x']
+    if not isinstance(counts, dict) or set(counts) != {'c', 'r'}:
+        raise HospitalLimitError('incomplete hospital limit metadata')
+    totals = {}
+    for category, values in counts.items():
+        if not isinstance(values, dict):
+            raise HospitalLimitError('invalid hospital limit category')
+        for slot, number in values.items():
+            if (not isinstance(slot, str) or len(slot) > 12 or not re.fullmatch(r'0|[1-9][0-9]*', slot)
+                    or int(slot) >= len(sources) or type(number) is not int or number <= 0):
+                raise HospitalLimitError('invalid hospital limit or source')
+        totals[category] = sum(values.values())
+        if totals[category] > 2**53 - 1:
+            raise HospitalLimitError('unsafe hospital count')
+    if not any(totals.values()):
+        raise HospitalLimitError('empty hospital limit marker')
+    return totals
+
+
+def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None, guard_hospital=False):
     """Everything a procedure page shows, as plain data. Mirrors the Price Finder's own rules (see the page's main script):
     one line per provider per network = that provider's lowest standard rate (no modifier) in that network; $0 lines,
     percent-of-charges lines and lines the file flags as unusually low are kept out of the low/high figures.
@@ -764,7 +793,14 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
 
     # hospital price files (45 CFR 180)
     H = D.get('hosp') or {}
+    limits = hospital_limits(h, H.get('src') or []) if guard_hospital else None
     hc = h or {'c': [], 'r': []}
+    if limits:
+        # Keep uncapped categories intact, including independent cash exports.
+        hc = dict(hc)
+        for category in ('c', 'r'):
+            if limits[category]:
+                hc[category] = []
     def hsrc(s):
         x = H['src'][s]
         return {'name': nice(x[0]), 'city': x[1] or HOSP_CITY.get(x[0], ''), 'date': x[3], 'url': x[4], 'unit': x[6] or 'row'}
@@ -851,10 +887,11 @@ def summarize(D, code, t, h, loc=None, st=None, pst=None, proof=None):
         'n_pct': len(pct[kind]), 'n_flag': len(flagged[kind]), 'n_high': len(high[kind]), 'n_other_kind': len(other_kind) if kind == 'fac' else 0,
         'fac_kinds': sorted(fac_kinds) if kind == 'fac' else [],
         'doc_lo': doc[0] if doc else None, 'doc_hi': doc[-1] if doc else None, 'doc_n': len(doc),
+        **({'hospital_limits': limits} if limits else {}),
         'hcash': hcash, 'hrate': hrate, 'hoon': hoon, 'hfiles': len(hfiles), 'cash': cash, 'dates': dates,
         'med': (D.get('med') or {}).get('codes', {}).get(code), 'med_src': (D.get('med') or {}).get('src', {}),
         'med_ar': med_areas_of(D, code),
-        'any': bool(lines or hcash or hrate or hoon or cash),
+        'any': bool(limits or lines or hcash or hrate or hoon or cash),
         'highest': highest, 'also_listed': sorted(held.values(), key=lambda e: e['v']), 'proof_on': proof is not None, 'n_wrong_specialty': len(wrong_spec), 'gap': gap, 'flat_out': flat_out, 'high_counts': high_counts, 'high_ex': high_ex,
         'index': len(byp) >= 5 or len(cash) + len(hcash) >= 3,     # thin pages stay out of search until they have more data
         'spread': spread, 'sc_lo': sc_lo, 'h_lo': h_lo, 'cities': top_cities, 'h_stale': h_stale, 'h_total': len(hdates), 'csv': rows,
@@ -1494,6 +1531,24 @@ def procedure_page(area, S, others, related, med_area, pf_path, au, ps):
         hosp_sec = (f"<section class='sec' id='hospital-files'><p class='kicker'>In hospitals' own price files</p><h2>What hospitals say they're paid</h2>"
                     f"<p class='lede'>Hospitals must post every rate they've agreed with each insurer. {hlede}{oon_sec}</section>")
 
+    if S.get('hospital_limits'):
+        omitted = S['hospital_limits']
+        groups, categories = [], []
+        if omitted['r']:
+            groups.append(f"{omitted['r']:,} insurer rate {'group' if omitted['r'] == 1 else 'groups'}")
+            categories.append('insurer rates')
+        if omitted['c']:
+            groups.append(f"{omitted['c']:,} cash price {'group' if omitted['c'] == 1 else 'groups'}")
+            categories.append('cash prices')
+        if groups:
+            warning = (f"Display limits left {' and '.join(groups)} out of the hospital data shown here. "
+                       f"Comparisons for this procedure exclude {' and '.join(categories)} from hospital files.")
+            if omitted['r'] or not hosp_sec:
+                hosp_sec = (f"<section class='sec' id='hospital-files'><p class='kicker'>In hospitals' own price files</p><h2>What hospitals say they're paid</h2>"
+                            f"<p class='lede'>{warning}</p></section>")
+            else:
+                hosp_sec = hosp_sec.replace('</h2>', f"</h2><p class='cap'>{warning}</p>", 1)
+
     inc, exc = includes(S)
     doc_line = ''
     if S['doc_lo'] and S['doc_n'] > 1:
@@ -2002,6 +2057,10 @@ Hospitals and insurers: if we couldn't find your price file, or it's broken, the
 def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender=False, force_some=False, batch=None):
     site = os.path.join(site_dir, 'site')
     site_settings(site)
+    from hospital_display import markets
+    guarded_markets = markets(site_dir)
+    if guarded_markets:
+        store.guarded_markets = guarded_markets
     areas = json.load(open(os.path.join(site, 'cities.json'), encoding='utf-8'))
     codes = [r['code'] for r in csv.DictReader(open(os.path.join(HERE, 'codes89.csv')))]
     if only_codes:
@@ -2035,6 +2094,8 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
             print('no page for', a['slug'])
             continue
         D, med_area, fp = page_data(p)
+        if a['slug'] in guarded_markets:
+            fp = 'hospital-v1:' + fp
         fps[a['slug']] = fp
         pages[a['slug']] = (p, med_area)
         has[a['slug']] = {c for c in codes if c in D['codes']}
@@ -2083,9 +2144,9 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
                 try:
                     t_, h_ = store.get(a, 't', c), store.get(a, 'h', c)
                     pr = proof_mod.for_page(P_, D, c, t_, npis_, loc, kind_of) if P_ else None
-                    return summarize(D, c, t_, h_, loc, area_state(a), pst, pr)
+                    return summarize(D, c, t_, h_, loc, area_state(a), pst, pr, a['slug'] in guarded_markets)
                 except Exception as e:     # one bad file never stops the rest; that page keeps its last version
-                    if batch:
+                    if batch or a['slug'] in guarded_markets:
                         raise
                     print(f"  {a['slug']} {c}: skipped ({type(e).__name__}: {e})", flush=True)
                     return None
