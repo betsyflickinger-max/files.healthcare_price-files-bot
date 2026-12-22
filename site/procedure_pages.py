@@ -957,12 +957,16 @@ def lede(S, area):
         out.append(f"The lowest cash price we found is {money(e['v'])} at {who(e)}" +
                    ((" (the hospital's own fee only; the hospital's file gives no date)." if not e.get('date') else " (the hospital's own fee only).")
                     if src == 'hospital' else '.'))
+    if (S.get('hospital_limits') or {}).get('c'):
+        out.append("We excluded hospital cash prices because the list is incomplete.")
     if not out:
         out.append(f"We haven't found a published price for {lower_name(S)} in {area['name']}'s files yet.")
     return ' '.join(out)
 
 
 def cheapest_cash(S):
+    if (S.get('hospital_limits') or {}).get('c'):
+        return None
     c = [(x, 'posted') for x in S['cash'][:1]] + [(x, 'hospital') for x in S['hcash'][:1]]
     return min(c, key=lambda p: p[0]['v']) if c else None
 
@@ -1349,7 +1353,10 @@ def faq(S, area, med_area):
     qa = []
     cc = cheapest_cash(S)
     ncash = len(S['cash']) + len(S['hcash'])
-    if cc:
+    if (S.get('hospital_limits') or {}).get('c'):
+        a = ("The hospital cash price list is incomplete, so we cannot compare hospital cash prices for this procedure. "
+             "Ask the provider for a written estimate before you schedule.")
+    elif cc:
         e, k = cc
         a = (f"The lowest cash price we found in {an} is {money(e['v'])} at {e['name']}"
              + (", from the hospital's own price file; that covers the hospital's fee only, and the doctor and anesthesia bill separately." if k == 'hospital' else ", posted on its own website.")

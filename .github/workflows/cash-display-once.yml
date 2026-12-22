@@ -1,0 +1,324 @@
+name: Deploy verified Hospital cash display correction
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/cash-display-once.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cash-display-once
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install boto3==1.39.10 cryptography==46.0.3
+      - name: Deploy verified Hospital cash display correction
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '1'
+        shell: python
+        run: |
+          """Correct only the reviewed hospital cash display in one immutable release."""
+          import hashlib, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.request
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          sys.path.insert(0, 'site')
+          import deploy_lock as lock
+          import pages_spill
+
+          import hospital_display, base64, gzip
+
+          BASE = '55637702a6dc5a1115e75ac09c8f7b73d4a4ea518e8e37962e7fe2562fed29a5'
+          OLD = 'e3540c75-6bc1-4fed-8f89-53a8eb7b3505'
+          KEY = 'site/deploy/current.tgz'
+          SAVE = 'site/deploy/recovery/' + BASE + '/'
+          PROJECT = 'upfront-dfw-preview'
+          def settings(source):
+              env = dict(source)
+              for key in source:
+                  if key.startswith(('R2_', 'SITE_R2_', 'STORAGE_', 'CLOUDFLARE_')):
+                      env[key] = ''.join(source[key].split())
+              return env
+          ENV = settings(os.environ)
+          def require(ok):
+              if not ok:
+                  raise RuntimeError('Release check failed')
+          def sha(z):
+              return hashlib.sha256(z).hexdigest()
+          def digest(p):
+              with p.open('rb') as f:
+                  return hashlib.file_digest(f,'sha256').hexdigest()
+          def cloud(path='',method='GET'):
+              url='https://api.cloudflare.com/client/v4/accounts/'+ENV['CLOUDFLARE_ACCOUNT_ID']+'/pages/projects/'+PROJECT+path
+              req=urllib.request.Request(url,method=method,headers={'Authorization':'Bearer '+ENV['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  data=json.load(response)
+              require(data['success'])
+              return data['result']
+          def current():
+              return cloud()['canonical_deployment']
+
+
+          PINS = {'redding/rollback/index.html': '0805cd49af2674875423f1c8a3b479aa2a6360b9996e378aa8be4e562408769b', 'redding/candidate/index.html': 'fee161f9fa81b436a79db10faa3174daa3efb2f059233d31f404d1ad14ca0bcb', 'redding/rollback/prices.csv': '485284905ba2eacfde1fbca14ea6e915497b25ff7523205ad8978eed3b1a144c', 'redding/candidate/prices.csv': 'b1de017329574430f86dea11c59f12812c1c1801af2edb33b4803d9790ee9220', 'redding/rollback/finder.html': '3c6291aa3ee30f6b07469ea38ff0ed237b22c695dddf4c4562fea3f2206e5859', 'redding/candidate/finder.html': '7471312b44989c622c43ad10d8f63807d56cad5930fb6d97ab417fdecb7231bb'}
+          CHART = [(480, 505, ''), (537, 537, '2752.'), (538, 541, '0'), (754, 756, '6'), (757, 757, '5'), (758, 759, ''), (857, 858, '3'), (859, 861, '49'), (943, 1028, ''), (1045, 1047, '45'), (1048, 1050, '56'), (1174, 1358, ''), (2698, 2770, ''), (3061, 3062, '5'), (3774, 3775, '5'), (4327, 4986, ''), (5186, 5187, '3'), (5191, 5192, '5'), (6077, 6078, '4'), (6082, 6083, '5'), (6846, 6847, '5'), (6851, 6852, '5')]
+
+          def stage(root, sources):
+              for name,data in sources.items():
+                  require(sha(data)==PINS['redding/rollback/'+name])
+              lines=sources['index.html'].decode().split('\n')
+              notice='We excluded hospital cash prices because the list is incomplete.'
+              faq='The hospital cash price list is incomplete, so we cannot compare hospital cash prices for this procedure. Ask the provider for a written estimate before you schedule.'
+              for i in (2,4,8,22,39):
+                  lines[i]=re.sub(r'The lowest cash price we found is .*?only\)\.',notice,lines[i])
+                  lines[i]=re.sub(r'The lowest cash price we found in .*?above it\.',faq,lines[i])
+              lines[25]=re.sub('<div class="tile"><p class="tl">Lowest cash price.*?</div></div>','',lines[25])
+              lines[30]=lines[30].replace("<a href='#cash'>Cash prices</a>",'')
+              for start,end,value in reversed(CHART):
+                  lines[31]=lines[31][:start]+value+lines[31][end:]
+              lines[35]=''
+              lines[36]=lines[36].replace('</h2>',"</h2><p class='cap'>Display limits left 1 cash price group out of the hospital data shown here. Comparisons for this procedure exclude cash prices from hospital files.</p>",1)
+              data={'index.html':'\n'.join(lines).encode(),'prices.csv':b''.join(v for v in sources['prices.csv'].splitlines(True) if not v.startswith(b'hospital cash price,'))}
+              for name,content in data.items():
+                  require(sha(content)==PINS['redding/candidate/'+name])
+              finder=root/pf
+              require(digest(finder)==PINS['redding/rollback/finder.html'])
+              finder.write_text(hospital_display.transform(finder.read_text()))
+              require(digest(finder)==PINS['redding/candidate/finder.html'])
+              original=(root/router).read_text()
+              require(sha(original.encode())=='75b3e57cd03e4f9eb029926eb37ae06c330ab327fe9098717873532d5fd3c182')
+              files={n:base64.b64encode(v).decode() for n,v in data.items()}
+              code="""const PAIRS = %s;
+          const VERSION_ROOT = 'embedded';
+          function correction(ctx,url) {
+            const path = url.pathname.slice(7);
+            const stem = path.replace(/(?:\\/(?:index\\.html|prices\\.csv)?)?$/, '');
+            if (!Object.hasOwn(PAIRS,stem)) return null;
+            if (ctx.request.method !== 'GET' && ctx.request.method !== 'HEAD') return new Response(null,{status:405});
+            if (path === stem) return Response.redirect(url.origin+url.pathname+'/'+url.search,301);
+            const csv = path.endsWith('/prices.csv');
+            const headers = {'cache-control':'no-store','content-type':csv?'text/csv; charset=utf-8':'text/html; charset=utf-8'};
+            if (csv) headers['content-disposition']='inline';
+            const file=PAIRS[stem][csv?'prices.csv':'index.html'];
+            return new Response(ctx.request.method==='HEAD'?null:Uint8Array.from(atob(file),c=>c.charCodeAt(0)),{headers});
+          }
+          """%json.dumps({key:files},separators=(',',':'))
+              anchor='  const url = new URL(ctx.request.url);'
+              assert original.count(anchor)==1
+              script=code+original.replace(anchor,anchor+'\n  const fixed = correction(ctx,url); if(fixed) return fixed;')
+              state=dict(original=sha(original.encode()),active=sha(script.encode()),count=1,hospital_display=[key.split('/')[0]])
+
+              require(state['active']=='f6d672dd6e18c21aa304fd1e0e244c294efc9da77990c64fb6bb0e6275265f8c')
+              (root/router).write_text(script)
+              with (root/marker).open('x') as f:
+                  json.dump(state,f)
+              return [finder,root/router]
+          key='sacramento-northern-california/total-knee-replacement'
+          pf='site/sacramento-northern-california/price-finder/index.html'
+          router='functions/costs/[[path]].js'
+          marker='procedure-release.json'
+          def view(root,dest,changed):
+              require((root/'functions/costs/[[path]].js').is_file())
+              shutil.copytree(root/'functions',dest/'functions')
+              count=0
+              for p in (root/'site').rglob('*'):
+                  if p.is_file() and not pages_spill.PAGE.match(p.relative_to(root/'site').as_posix()):
+                      target=dest/p.relative_to(root)
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      os.link(p,target)
+                      count+=1
+              require(count==9200 and all((dest/p.relative_to(root)).is_file() for p in changed))
+              return count
+
+          def publish(dest):
+              clean={k:ENV[k] for k in ('HOME','PATH','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GITHUB_SHA')}
+              clean.update(WRANGLER_SEND_METRICS='false',CI='true')
+              result=subprocess.run(['npx','--yes','wrangler@3.114.0','pages','deploy','site','--project-name',PROJECT,
+                                     '--branch','main','--commit-dirty=true','--commit-hash',ENV['GITHUB_SHA']],
+                                    cwd=dest,env=clean,capture_output=True,timeout=420)
+              require(result.returncode==0)
+              for _ in range(30):
+                  d=current()
+                  if d['id']!=OLD:
+                      require(d['deployment_trigger']['metadata']['commit_hash']==ENV['GITHUB_SHA'] and d['latest_stage']['status']=='success')
+                      return d['id']
+                  time.sleep(3)
+              raise RuntimeError('Release not confirmed')
+
+
+          def sources():
+              result={}
+              for name in ('index.html','prices.csv'):
+                  obj=origin.get_object(Bucket=ENV['SITE_R2_BUCKET'],Key='site/more/'+key+'/'+name)
+                  require(0<obj['ContentLength']<100000)
+                  with obj['Body'] as stream:
+                      data=stream.read(100000)
+                  require(sha(data)==PINS['redding/rollback/'+name])
+                  result[name]=data
+              return result
+
+          STATE_WRITERS = {
+              "site/hosp_area.py": "f188202971b3acdf9e262c09661623aa9301f523c902c75627fc31ced4e19793",
+              "site/city_page.py": "a0e216912a57fb4d7d65e3c8a80d18a93c0d614580ae9caf17b61311416ebba1",
+              "site/pages_loop.py": "b1c2d3eb9719badd2a6b3f06f9dfc5a09e4bf9634a40bc5a37b58606f38f5d9b",
+              "site/deploy_lock.py": "3194386557602e2296122c1b0fa4e3defe044ce4dfdc5fe1ca9b544ba6e49aa6",
+              "site/orchestrate_tx.py": "b0804e1b23a6c98c853d0138f97ab875a4595c3cb08285f24aed9a48381a874e",
+              "site/orchestrate.py": "8ee7e13138a3578a22e817ac169cb589cbeacf58be6c5c4804c8484bf1ba4bb2",
+              "site/pages_spill.py": "949049a5123941c40c081f03cbd89379c1d58ccd0339f0d254aafbde5f90d37e",
+              "site/procedure_release.py": "fd7978a0b0252cc4aa9c4e88efec96818e56684a231704193a08ee4aa74ca195"
+          }
+
+          def quiet():
+              repo='https://api.github.com/repos/'+ENV['GITHUB_REPOSITORY']
+              def read_json(path):
+                  req=urllib.request.Request(repo+path,headers={'Authorization':'Bearer '+ENV['GH_TOKEN']})
+                  with urllib.request.urlopen(req,timeout=20) as f:
+                      return json.loads(f.read(2000000))
+              require(read_json('/git/ref/heads/main')['object']['sha']==ENV['GITHUB_SHA'])
+              for status in ['in_progress','queued','waiting']:
+                  for attempt in range(3):
+                      runs=read_json('/actions/runs?status='+status+'&per_page=40&ts='+str(time.time_ns()))
+                      if runs['total_count']==len(runs['workflow_runs']):
+                          break
+                      time.sleep(2)
+                  require(runs['total_count']==len(runs['workflow_runs']))
+                  for r in runs['workflow_runs']:
+                      if r['name'] in ('Procedure pages','State Price Finder pages (shared)','Website build'):
+                          # This exact state loop and its children acquire the shared lease
+                          # before downloading the archive. Procedure builds do not.
+                          if (r['name']=='State Price Finder pages (shared)' and
+                              r['id']==51124121715 and r['head_sha']=='4c9159b678cb80caa7e1c4030fdcb10bb6ef265a'):
+                              for path,pin in STATE_WRITERS.items():
+                                  require(digest(Path(path))==pin)
+                              continue
+                          jobs=read_json('/actions/runs/'+str(r['id'])+'/jobs?per_page=70')
+                          require(len(jobs['jobs'])==jobs['total_count'])
+                          require(not any(j['status']!='completed' and (r['name']!='State Price Finder pages (shared)' or j['name']=='pages') for j in jobs['jobs']))
+          def run(s,b):
+              def head(key=KEY):
+                  return s.head_object(Bucket=b,Key=key)
+              def read():
+                  try:
+                      return json.loads(s.get_object(Bucket=b,Key=lock.KEY)['Body'].read(8192))
+                  except ClientError as e:
+                      if e.response['Error']['Code']=='NoSuchKey':
+                          return None
+                      raise
+              lock._read=read
+              def idle():
+                  quiet()
+                  require(cloud('/deployments/'+OLD)['latest_stage']['status']=='success')
+                  require(current()['id']==OLD and head()['ETag']==original)
+                  require(all(d['latest_stage']['status'] in ('success','failure','canceled','skipped')
+                              for d in cloud('/deployments?env=production&per_page=5')))
+              initial=head()
+              require(initial['Metadata']['release-sha256']==BASE and initial['ContentLength']==636103228)
+              original=initial['ETag']
+              idle()
+              require(read() is None)
+              require(not s.list_objects_v2(Bucket=b,Prefix=SAVE,MaxKeys=1).get('Contents'))
+              root=Path('bundle')
+              oldfile=Path('old.tgz')
+              newfile=Path('new.tgz')
+              response=s.get_object(Bucket=b,Key=KEY,IfMatch=original)
+              require(response['ContentLength']==636103228)
+              with oldfile.open('xb') as f:
+                  for piece in response['Body'].iter_chunks(1024*1024):
+                      f.write(piece)
+              require(digest(oldfile)==BASE)
+              with tarfile.open(oldfile) as t:
+                  t.extractall(root,filter='data')
+              changed=stage(root,sources())
+              dest=Path('publish')
+              print('Verified release inputs',view(root,dest,changed),flush=True)
+              with tarfile.open(newfile,'w:gz',compresslevel=6) as t:
+                  for p in sorted(root.iterdir()):
+                      t.add(p,arcname='./'+p.name)
+              require(newfile.stat().st_size<636103229)
+              revision=digest(newfile)
+              def save(file,key,pin):
+                  s.upload_file(str(file),b,key,ExtraArgs={'Metadata':{'release-sha256':pin}})
+                  h=head(key)
+                  require(h['Metadata']['release-sha256']==pin and h['ContentLength']==file.stat().st_size)
+              idle()
+              require(read() is None)
+              save(oldfile,SAVE+'before.tgz',BASE)
+              print('Verified rollback copy',flush=True)
+              idle()
+              require(read() is None)
+              token=lock.acquire(s,b,'hospital cash correction',wait_min=0)
+              def owned():
+                  require((read() or {}).get('token')==token)
+              try:
+                  owned()
+                  idle()
+                  owned()
+                  try:
+                      sources()
+                      owned()
+                      deployment=publish(dest)
+                      owned()
+                      require(current()['id']==deployment and head()['ETag']==original)
+                      save(newfile,KEY,revision)
+                      owned()
+                      require(current()['id']==deployment)
+                      record=dict(prior=BASE,release=revision,commit=ENV['GITHUB_SHA'],deployment=deployment,
+                                  files={p.relative_to(root).as_posix():digest(p) for p in changed})
+                      s.put_object(Bucket=b,Key=SAVE+'receipt.json',Body=json.dumps(record).encode())
+                      print('Verified deployment',deployment,revision,flush=True)
+                  except Exception:
+                      owned()
+                      d=current()
+                      if d['id']!=OLD and d['deployment_trigger']['metadata'].get('commit_hash')==ENV['GITHUB_SHA']:
+                          h=head()
+                          require(h['ETag']==original or h['Metadata'].get('release-sha256')==revision)
+                          cloud('/deployments/'+OLD+'/rollback','POST')
+                          if h['ETag']!=original:
+                              save(oldfile,KEY,BASE)
+                          require(current()['id']==OLD)
+                          print('Restored prior deployment',flush=True)
+                      raise
+              finally:
+                  lock.release()
+
+          def main():
+              require(json.loads(Path('site/month_hold.json').read_bytes())['hold'] is True)
+              require(re.fullmatch(r'[0-9a-f]{32}', ENV['CLOUDFLARE_ACCOUNT_ID']))
+              require(re.fullmatch(r'https://[a-z0-9.-]+[.]backblazeb2[.]com', ENV['STORAGE_ENDPOINT']))
+              def client(endpoint,region,prefix):
+                  return boto3.client('s3',endpoint_url=endpoint,region_name=region,
+                                      aws_access_key_id=ENV[prefix+'ACCESS_KEY_ID'],aws_secret_access_key=ENV[prefix+'SECRET_ACCESS_KEY'],
+                                      config=Config(retries={'total_max_attempts':1}))
+              s=client(ENV['STORAGE_ENDPOINT'],ENV['STORAGE_REGION'] or 'auto','R2_')
+              global origin
+              origin=client('https://'+ENV['CLOUDFLARE_ACCOUNT_ID']+'.r2.cloudflarestorage.com','auto','SITE_R2_')
+              run(s,ENV['R2_BUCKET'])
+
+          if __name__ == "__main__":
+              main()

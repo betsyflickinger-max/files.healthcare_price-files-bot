@@ -77,6 +77,7 @@ def transform(s):
     replace('<div id="screenNote"', '<div id="hospitalNotice" class="note" role="status" hidden></div>\n<div id="screenNote"')
     replace('async function loadCode(code) {',GUARD+'\nasync function loadCode(code) {')
     replace('})(h || {c: [], r: []}, D.codes[code]);','})(guardHospital(h), D.codes[code]);')
+    replace('if (D.cash && D.cash.length) { const n = cashFor(code).length;', 'if (D.cash && D.cash.length && (!H.codes[code]?.stopC || cashFor(code).length)) { const n = cashFor(code).length;')
     replace('if (hc) { const files =','if (hc && !hc.err && !hc.notice) { const files =')
     replace('  if (!C.f) {\n    const msg',"""  const alertBox = $('#hospitalNotice');
   alertBox.textContent = (H.codes[S.code] || {}).notice || '';
@@ -103,7 +104,7 @@ def transform(s):
         if len(matches) != 1:
             raise ValueError('Unexpected hospital board structure')
         return matches[0]
-    replace(line_containing('return `<h2>Every rate in hospitals'),"""  return `<h2>Hospital price files</h2><p class="sub">${hc.notice ? esc(hc.notice) : 'Prices reported by hospitals for this selection.'} ${list.length} hospital files available for this selection.</p>""")
+    replace(line_containing('return `<h2>Every rate in hospitals'),"""  return `<h2>Hospital price files</h2><p class="sub">${hc.notice ? esc(hc.notice) : 'Prices reported by hospitals for this selection.'}${hc.notice && !list.length ? '' : ' ' + list.length + (list.length === 1 ? ' hospital file' : ' hospital files') + ' available for this selection.'}</p>""")
     replace(line_containing('hc.x ? `<p class="doc">'),'    `;')
     replace('No hospital price file lists this code for this insurer.', 'No hospital rows to show for this selection.')
     replace('/^Every rate in hospitals/', '/^Hospital price files/')
