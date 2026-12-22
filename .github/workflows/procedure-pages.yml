@@ -30,6 +30,11 @@ permissions:
   contents: write
 
 env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retries when Backblaze answers "SlowDown". bot/store.py has done this since Nov 13; scripts that open their own connection used the default (a few quick tries, then give up).
+  # A reviewed edition, fixed reporting date and private inventory digest
+  # must be installed together. Empty settings preserve normal runs.
+  PROCEDURE_BATCH_EDITION: ''
+  PROCEDURE_SOURCE_SHA: ''
+  PROCEDURE_REPORT_DAY: ''
   AWS_RETRY_MODE: adaptive
   AWS_MAX_ATTEMPTS: "12"
 
@@ -38,16 +43,32 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       batches: ${{ steps.b.outputs.batches }}
+      staged: ${{ steps.b.outputs.staged }}
     steps:
       - id: b
         env:
           IN: ${{ inputs.areas }}
-        run: python3 -c "import json,os; v=os.environ.get('IN') or ''; print('batches='+json.dumps([b.strip() for b in v.split(';') if b.strip()] or ['']))" >> "$GITHUB_OUTPUT"
+          FORCE: ${{ inputs.force }}
+        run: |
+          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
+          import json, os
+          v = os.environ.get('IN') or ''
+          edition = os.environ.get('PROCEDURE_BATCH_EDITION')
+          print('staged='+json.dumps(bool(edition)))
+          if edition:
+              if v or os.environ.get('FORCE') == 'true' or not all(os.environ.get(k) for k in ('PROCEDURE_SOURCE_SHA','PROCEDURE_REPORT_DAY')):
+                  raise SystemExit('A checkpoint edition requires reviewed full inputs')
+              jobs = [dict(area='', phase='stage', slot=i) for i in range(1,6)]
+              jobs.append(dict(area='', phase='render', slot=6))
+          else:
+              jobs = [dict(area=a, phase='', slot=i) for i,a in enumerate([x.strip() for x in v.split(';') if x.strip()] or [''])]
+          print('batches='+json.dumps(jobs))
+          PYTHON
   pages:
     needs: plan
     strategy:
       max-parallel: 1
-      fail-fast: false
+      fail-fast: ${{ fromJSON(needs.plan.outputs.staged) }}
       matrix:
         batch: ${{ fromJSON(needs.plan.outputs.batches) }}
     runs-on: ubuntu-latest
@@ -64,9 +85,9 @@ jobs:
       SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
       FORCE: ${{ inputs.force && '--force' || '' }}
-      AREAS: ${{ matrix.batch && format('--areas {0}', matrix.batch) || '' }}
+      AREAS: ${{ matrix.batch.area && format('--areas {0}', matrix.batch.area) || '' }}
       # Activation requires a reviewed immutable edition and storage budget.
-      PROCEDURE_BATCH_EDITION: ''
+      PROCEDURE_PASS: ${{ matrix.batch.phase }}
       PROCEDURE_BATCH_RELEASE: '0'
       PROCEDURE_EXPORT_GUARD: '0'
       PYTHONUNBUFFERED: "1"
