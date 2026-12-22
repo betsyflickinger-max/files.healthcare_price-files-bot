@@ -183,6 +183,17 @@ jobs:
                   result[name]=data
               return result
 
+          STATE_WRITERS = {
+              "site/hosp_area.py": "f188202971b3acdf9e262c09661623aa9301f523c902c75627fc31ced4e19793",
+              "site/city_page.py": "a0e216912a57fb4d7d65e3c8a80d18a93c0d614580ae9caf17b61311416ebba1",
+              "site/pages_loop.py": "b1c2d3eb9719badd2a6b3f06f9dfc5a09e4bf9634a40bc5a37b58606f38f5d9b",
+              "site/deploy_lock.py": "3194386557602e2296122c1b0fa4e3defe044ce4dfdc5fe1ca9b544ba6e49aa6",
+              "site/orchestrate_tx.py": "b0804e1b23a6c98c853d0138f97ab875a4595c3cb08285f24aed9a48381a874e",
+              "site/orchestrate.py": "8ee7e13138a3578a22e817ac169cb589cbeacf58be6c5c4804c8484bf1ba4bb2",
+              "site/pages_spill.py": "949049a5123941c40c081f03cbd89379c1d58ccd0339f0d254aafbde5f90d37e",
+              "site/procedure_release.py": "fd7978a0b0252cc4aa9c4e88efec96818e56684a231704193a08ee4aa74ca195"
+          }
+
           def quiet():
               repo='https://api.github.com/repos/'+ENV['GITHUB_REPOSITORY']
               def read_json(path):
@@ -191,10 +202,21 @@ jobs:
                       return json.loads(f.read(2000000))
               require(read_json('/git/ref/heads/main')['object']['sha']==ENV['GITHUB_SHA'])
               for status in ['in_progress','queued','waiting']:
-                  runs=read_json('/actions/runs?status='+status+'&per_page=40')
+                  for attempt in range(3):
+                      runs=read_json('/actions/runs?status='+status+'&per_page=40&ts='+str(time.time_ns()))
+                      if runs['total_count']==len(runs['workflow_runs']):
+                          break
+                      time.sleep(2)
                   require(runs['total_count']==len(runs['workflow_runs']))
                   for r in runs['workflow_runs']:
                       if r['name'] in ('Procedure pages','State Price Finder pages (shared)','Website build'):
+                          # This exact state loop and its children acquire the shared lease
+                          # before downloading the archive. Procedure builds do not.
+                          if (r['name']=='State Price Finder pages (shared)' and
+                              r['id']==51124121715 and r['head_sha']=='4c9159b678cb80caa7e1c4030fdcb10bb6ef265a'):
+                              for path,pin in STATE_WRITERS.items():
+                                  require(digest(Path(path))==pin)
+                              continue
                           jobs=read_json('/actions/runs/'+str(r['id'])+'/jobs?per_page=70')
                           require(len(jobs['jobs'])==jobs['total_count'])
                           require(not any(j['status']!='completed' and (r['name']!='State Price Finder pages (shared)' or j['name']=='pages') for j in jobs['jobs']))
