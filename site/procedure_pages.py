@@ -25,6 +25,8 @@ import home_bits   # homepage hero pieces shared with site/ux_polish.py
 import visuals     # price line, bill slips, word cards on every price page
 import proof as proof_mod   # card #2: proof a provider does the procedure (Texas)
 import argparse, base64, csv, datetime as dt, gzip, hashlib, html, json, os, re, shutil, subprocess, sys, tarfile
+import procedure_batches as batches
+import procedure_exports as exports
 import pages_spill  # noqa: E402  (site/pages_spill.py, Nov 2, 2026)
 from concurrent.futures import ThreadPoolExecutor
 
@@ -236,7 +238,9 @@ class Store:
             return None
         try:
             body = self.s3.get_object(Bucket=self.B, Key=pre + code + '.txt')['Body'].read().decode()
-        except Exception:
+        except Exception as err:
+            if getattr(self, 'strict', False) and not batches.missing(err):
+                raise
             return None
         return decode(body)
 
@@ -1995,7 +1999,7 @@ Hospitals and insurers: if we couldn't find your price file, or it's broken, the
 
 
 # ---------------------------------------------------------------- build
-def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender=False, force_some=False):
+def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender=False, force_some=False, batch=None):
     site = os.path.join(site_dir, 'site')
     site_settings(site)
     areas = json.load(open(os.path.join(site, 'cities.json'), encoding='utf-8'))
@@ -2008,7 +2012,9 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
     fdir = os.path.join(site_dir, 'functions', 'costs')
     if os.path.isdir(os.path.join(site_dir, 'functions')):
         os.makedirs(fdir, exist_ok=True)
-        open(os.path.join(fdir, '[[path]].js'), 'w').write(more_pages.FUNCTION_JS)
+        from procedure_release import checked_router
+        router, _ = checked_router(site_dir, more_pages.FUNCTION_JS)
+        open(os.path.join(fdir, '[[path]].js'), 'w').write(router)
 
     def more_n(au):
         if not getattr(store, 's3', None):
@@ -2051,10 +2057,22 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
     procs = [(c, names[c], cats[c], slugs[c]) for c in codes if c in names]
     print(f"{len(todo)} of {len(pages)} areas to rebuild")
 
+    if batch:
+        if set(pages) != {a['slug'] for a in areas} or len(todo) != len(areas):
+            raise ValueError('Resumable publication requires a complete area inventory')
+        batch.bind([a['slug'] for a in todo])
+        store.strict = True
     with ThreadPoolExecutor(8) as ex:    # pass 2: one area at a time
         for a in todo:
-            D = page_data(pages[a['slug']][0])[0]
             mine = [c for c in codes if c in has[a['slug']]]
+            if batch:
+                restored = batch.restore(a['slug'], mine)
+                if restored is not None:
+                    batch.park(a['slug'],restored)
+                    for code, summary in restored.items():
+                        summaries[(a['slug'],code)] = summary
+                    continue
+            D = page_data(pages[a['slug']][0])[0]
             loc = store.local_medicare(a, len(D['fac']))
             pst = store.provider_states(a, D)   # Oct 19, 2026: out-of-state providers are left out of the figures
             if pst:
@@ -2067,6 +2085,8 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
                     pr = proof_mod.for_page(P_, D, c, t_, npis_, loc, kind_of) if P_ else None
                     return summarize(D, c, t_, h_, loc, area_state(a), pst, pr)
                 except Exception as e:     # one bad file never stops the rest; that page keeps its last version
+                    if batch:
+                        raise
                     print(f"  {a['slug']} {c}: skipped ({type(e).__name__}: {e})", flush=True)
                     return None
             for c, S in zip(mine, ex.map(one, mine)):
@@ -2074,15 +2094,26 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
                     summaries[(a['slug'], c)] = S
                 elif f"{a['slug']}|{c}" in keep:
                     summaries[(a['slug'], c)] = keep[f"{a['slug']}|{c}"]
+            if batch:
+                current = {c:summaries[(a['slug'],c)] for c in mine}
+                batch.save(a['slug'], mine, current)
+                for c in mine:
+                    del summaries[(a['slug'],c)]
+                del current
             del D
             print('summarized', a['slug'], flush=True)
 
+    if batch:
+        batch.complete()
     live = [a for a in areas if a['slug'] in pages]
     sitemap = []
     n_written = 0
     for a in live:
         au, D_med = area_url_slug(a['slug']), pages[a['slug']][1]
         mine = [(slugs[c], summaries[(a['slug'], c)]) for c in codes if (a['slug'], c) in summaries]
+        if batch:
+            for code, rows in batch.exports(a['slug']).items():
+                summaries[(a['slug'],code)]['csv'] = rows
         if a in todo or rerender:   # rerender: write every page again from saved figures (after a retry on a newer site)
             for c in codes:
                 S = summaries.get((a['slug'], c))
@@ -2100,7 +2131,16 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
                 related = [(names[x], f'/costs/{au}/{slugs[x]}/') for x in codes if x != c and cats.get(x) == S['cat'] and (a['slug'], x) in summaries][:12]
                 d = os.path.join(out, au, ps)
                 os.makedirs(d, exist_ok=True)
-                open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(procedure_page(a, S, others, related, D_med, a['path'], au, ps))
+                page = procedure_page(a, S, others, related, D_med, a['path'], au, ps)
+                if exports.enabled() and 'csv' in S:
+                    data = exports.csv_bytes(S,a,TODAY,SITE)
+                    page = exports.mark(page,data)
+                    if data is not None:
+                        with open(os.path.join(d,'prices.csv'),'wb') as stream:
+                            stream.write(data)
+                        S['has_csv'] = True
+                    S.pop('csv')
+                open(os.path.join(d, 'index.html'), 'w', encoding='utf-8').write(page)
                 rows = S.pop('csv', None)
                 if rows is not None:
                     S['has_csv'] = True
@@ -2269,8 +2309,11 @@ def deploy(force=False, only_areas=None):
     s3 = boto3.client("s3", endpoint_url=(os.environ.get("STORAGE_ENDPOINT") or f"https://{E['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"), aws_access_key_id=E["R2_ACCESS_KEY_ID"],
                       aws_secret_access_key=E["R2_SECRET_ACCESS_KEY"], region_name=(os.environ.get("STORAGE_REGION") or "auto"))
     B, KEY, SKEY, d = E["R2_BUCKET"], 'site/deploy/current.tgz', 'site/deploy/costs_state.json', '/tmp/costs'
+    edition = os.environ.get('PROCEDURE_BATCH_EDITION','')
+    if edition and (force or force_some or only_areas or not os.environ.get('STORAGE_ENDPOINT')):
+        raise ValueError('Batches require a full run and private checkpoint storage')
     try:
-        prev = None if force else json.loads(s3.get_object(Bucket=B, Key=SKEY)['Body'].read())
+        prev = None if force or edition else json.loads(s3.get_object(Bucket=B, Key=SKEY)['Body'].read())
     except Exception:
         prev = None
     first = True
@@ -2279,8 +2322,14 @@ def deploy(force=False, only_areas=None):
         # (only areas whose page changed are recomputed), so nothing anyone else published is ever overwritten.
         shutil.rmtree(d, ignore_errors=True)
         os.makedirs(d)
+        before = s3.head_object(Bucket=B,Key=KEY)['ETag'] if edition else None
         s3.download_file(B, KEY, f'{d}/site.tgz')
         etag = s3.head_object(Bucket=B, Key=KEY)['ETag']
+        batch = None
+        if edition:
+            if before != etag:
+                raise ValueError('Release moved during download')
+            batch = batches.Batch(s3,B,edition,batches.identity(HERE,etag,TODAY))
         with tarfile.open(f'{d}/site.tgz') as t:
             t.extractall(d, filter='fully_trusted')
         if not os.path.isfile(f'{d}/site/price-finder/index.html') or not os.path.isdir(f'{d}/functions'):
@@ -2296,7 +2345,7 @@ def deploy(force=False, only_areas=None):
                 t2 = drop_drg_weights(t1)
                 if t2 is None: print('price finder code not as expected, stay-weight filter not added:', pth); t2 = t1
                 if t2 != t0: open(pth, 'w', encoding='utf-8').write(t2)
-        if first:
+        if first and not batch:
             try:   # the layout the monthly refresh starts from
                 lay = s3.get_object(Bucket=B, Key='site/deploy/price-finder.html')['Body'].read().decode()
                 new_lay = label_high(lay)
@@ -2306,7 +2355,17 @@ def deploy(force=False, only_areas=None):
             except Exception as e:
                 print('layout not updated:', e)
         home_before = open(f'{d}/site/index.html', encoding='utf-8').read()
-        st = build(d, Store(d), only_areas, prev=prev, rerender=not first, force_some=force_some and first)
+        try:
+            st = build(d, Store(d), only_areas, prev=prev, rerender=not first,
+                       force_some=force_some and first, batch=batch)
+            if batch and os.environ.get('PROCEDURE_BATCH_RELEASE') != '1':
+                raise batches.Pending()
+        except batches.Pending:
+            print('Batch staged. No publication or follow-up writes.')
+            if os.environ.get('GITHUB_OUTPUT'):
+                with open(os.environ['GITHUB_OUTPUT'],'a') as report:
+                    print('pending=true',file=report)
+            return
         changed = (not prev) or not first or st['pages'] > 0 or st.get('notes_changed') or open(f'{d}/site/index.html', encoding='utf-8').read() != home_before
         if not changed:
             print('no area page changed since the last run; nothing to deploy')
@@ -2316,6 +2375,9 @@ def deploy(force=False, only_areas=None):
         import deploy_lock; deploy_lock.acquire(s3, B, 'procedure pages' + (f" ({','.join(sorted(only_areas))})" if only_areas else ''))
         if s3.head_object(Bucket=B, Key=KEY)['ETag'] == etag:
             break
+        if batch:
+            deploy_lock.release()
+            raise ValueError('Release moved. Retain all checkpoints for review.')
         print(f'the live site changed while building (another build deployed); starting over from the newer site (attempt {attempt + 2})')
         prev, first = dict(st, built=TODAY.isoformat()), False
         if attempt == 3:

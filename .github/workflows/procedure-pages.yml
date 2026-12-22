@@ -65,6 +65,10 @@ jobs:
       SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
       FORCE: ${{ inputs.force && '--force' || '' }}
       AREAS: ${{ matrix.batch && format('--areas {0}', matrix.batch) || '' }}
+      # Activation requires a reviewed immutable edition and storage budget.
+      PROCEDURE_BATCH_EDITION: ''
+      PROCEDURE_BATCH_RELEASE: '0'
+      PROCEDURE_EXPORT_GUARD: '0'
       PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -75,12 +79,15 @@ jobs:
         with:
           node-version: "20"
       - run: pip install boto3==1.35.36 pillow==10.4.0 pyarrow==26.0.0   # pyarrow: provider ZIPs for the out-of-state check (Oct 19, 2026)
-      - shell: bash
+      - id: publisher
+        shell: bash
         run: python site/procedure_pages.py deploy $FORCE $AREAS | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Homepage v2 (/v2/) and tester tracking, from the same figures (site/home_v2.py; skips if nothing changed)
+      - if: steps.publisher.outputs.pending != 'true'
+        name: Homepage v2 (/v2/) and tester tracking, from the same figures (site/home_v2.py; skips if nothing changed)
         shell: bash
         run: python site/home_v2.py deploy | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Keep new procedure URLs (site/procedure_slugs.csv) so they never change
+      - if: steps.publisher.outputs.pending != 'true'
+        name: Keep new procedure URLs (site/procedure_slugs.csv) so they never change
         shell: bash
         run: |
           git config user.name "price-files-bot"; git config user.email "bot@users.noreply.github.com"
