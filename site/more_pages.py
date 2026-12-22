@@ -140,6 +140,8 @@ def build_area(site_dir, store, slug, threads=16, shard=0, of=1):
     areas = areas_of(site)
     a = next(x for x in areas if x['slug'] == slug)
     au = pp.area_url_slug(slug)
+    from hospital_display import markets
+    guard_hospital = slug in markets(site_dir)
     D, med_area, _ = pp.page_data(page_path(site, a))
     loc = store.local_medicare(a, len(D['fac']))
     pst = store.provider_states(a, D)   # out-of-state providers left out, same as the featured pages
@@ -150,9 +152,13 @@ def build_area(site_dir, store, slug, threads=16, shard=0, of=1):
 
     def one(c):
         store = own_store(site_dir)   # one R2 client per worker process (clients aren't safe to share across a fork)
+        if guard_hospital:
+            store.guarded_markets = (slug,)
         try:
-            S = pp.summarize(D, c, store.get(a, 't', c), store.get(a, 'h', c), loc, pp.area_state(a), pst)
+            S = pp.summarize(D, c, store.get(a, 't', c), store.get(a, 'h', c), loc, pp.area_state(a), pst, guard_hospital=guard_hospital)
         except Exception as e:
+            if guard_hospital:
+                raise
             print(f'  {c}: skipped ({type(e).__name__}: {e})', flush=True)
             return None
         if not S or not S.get('any'):

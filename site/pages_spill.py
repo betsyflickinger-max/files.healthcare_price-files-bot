@@ -91,6 +91,9 @@ def offload(d):
         os.makedirs(fdir, exist_ok=True)
         from procedure_release import checked_router
         router, protected = checked_router(d, more_pages.FUNCTION_JS)
+        if protected:
+            import hospital_display
+            hospital_display.refresh(d)
         open(os.path.join(fdir, "[[path]].js"), "w").write(router)
     files = []
     for root, _, fs in os.walk(site):
