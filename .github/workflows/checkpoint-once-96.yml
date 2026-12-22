@@ -1,0 +1,124 @@
+name: Private checkpoint permission check
+on:
+  push:
+    branches: [checkpoint-once-96-7ef2]
+permissions: {}
+concurrency:
+  group: checkpoint-once-96-7ef2
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install boto3==1.35.36
+      - name: Verify private synthetic checkpoint and cleanup
+        env:
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+        run: |
+          python - <<'PYTHON'
+          """Single private test object. Require positive evidence before every operation."""
+          import base64
+          import hashlib
+          import json
+          import os
+          import secrets
+          import urllib.request
+
+
+          def require(ok):
+              if not ok:
+                  raise ValueError('Precondition failed. Review before any further action.')
+
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+
+          def eligibility(allowed, bucket, policy, prefix):
+              require(bucket['bucketName'] == policy and bucket['bucketType'] == 'allPrivate')
+              require(allowed.get('bucketName') in (None, policy))
+              require(prefix.startswith(allowed.get('namePrefix') or ''))
+              require({'readFiles','writeFiles','listFiles','deleteFiles'} <= set(allowed['capabilities']))
+              lock = bucket['fileLockConfiguration']
+              require(lock['isClientAuthorizedToRead'] is True)
+              require(lock['value']['defaultRetention']['mode'] is None)
+              replication = bucket.get('replicationConfiguration') or {}
+              require(replication.get('isClientAuthorizedToRead') is True)
+              require(not (replication.get('value') or {}).get('asReplicationSource'))
+
+
+          def probe(s, bucket, prefix):
+              nonce = secrets.token_hex(16)
+              key = prefix+'probe-'+nonce+'/fixture.json.gz'
+              import gzip
+              raw = gzip.compress(json.dumps({'synthetic':nonce}).encode(),mtime=0)
+              require(len(raw)<64000)
+              def versions():
+                  result = s.list_object_versions(Bucket=bucket,Prefix=key,MaxKeys=2)
+                  require(not result['IsTruncated'] and not result.get('DeleteMarkers'))
+                  return result.get('Versions',[])
+              require(not versions())
+              try:
+                  r = s.put_object(Bucket=bucket, Key=key, Body=raw, Metadata={'sha256':digest(raw)})
+                  version = r.get('VersionId')
+                  require(version and version!='null')
+                  h = s.head_object(Bucket=bucket, Key=key)
+                  require(h['VersionId']==version and h['Metadata']['sha256']==digest(raw))
+                  require(h['ContentLength']==len(raw))
+                  obj = s.get_object(Bucket=bucket, Key=key, VersionId=version)
+                  require(obj['Body'].read(len(raw)+1)==raw)
+                  print('Verified private checkpoint readback and metadata',len(raw))
+              finally:
+                  rows = versions()
+                  require(len(rows)<=1)
+                  for row in rows:
+                      vid = row.get('VersionId')
+                      require(row['Key']==key and vid and vid!='null' and row['Size']==len(raw))
+                      obj = s.get_object(Bucket=bucket, Key=key, VersionId=vid)
+                      require(obj['Body'].read(len(raw)+1)==raw and obj['Metadata']['sha256']==digest(raw))
+                      s.delete_object(Bucket=bucket, Key=key, VersionId=vid)
+                  require(not versions())
+                  print('Verified no remaining test versions')
+
+
+          def main():
+              import boto3
+              from botocore.config import Config
+              e=os.environ
+              prefix='private/procedure-batches/'
+              key,secret,bucket=(e[k].strip() for k in ('B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY','B2_BUCKET'))
+              auth=base64.b64encode((key+':'+secret).encode()).decode()
+              def read(url,token,data=None):
+                  req=urllib.request.Request(url,data=data,headers={'Authorization':token})
+                  with urllib.request.urlopen(req,timeout=15) as f:
+                      return json.load(f)
+              print('Checking publisher storage authorization')
+              a=read('https://api.backblazeb2.com/b2api/v2/b2_authorize_account','Basic '+auth)
+              print('Capability checks', {k:k in a['allowed']['capabilities'] for k in ('listBuckets','listFiles','readFiles','writeFiles','deleteFiles','readBucketRetentions','readBucketReplications')})
+              require(a['s3ApiUrl']==e['STORAGE_ENDPOINT'].rstrip('/') and a['s3ApiUrl'].startswith('https://s3.') and a['s3ApiUrl'].endswith('.backblazeb2.com'))
+              data=json.dumps(dict(accountId=a['accountId'],bucketName=bucket)).encode()
+              result=read(a['apiUrl']+'/b2api/v2/b2_list_buckets',a['authorizationToken'],data)
+              require(len(result['buckets'])==1)
+              print('Checking privacy, retention and replication before writing')
+              eligibility(a['allowed'],result['buckets'][0],bucket,prefix)
+              s=boto3.client('s3',endpoint_url=a['s3ApiUrl'],region_name=a['s3ApiUrl'].split('.')[1],
+                             aws_access_key_id=key,aws_secret_access_key=secret,
+                             config=Config(retries={'total_max_attempts':1},connect_timeout=8,read_timeout=15))
+              probe(s,bucket,prefix)
+
+
+          if __name__=='__main__':
+              try:
+                  main()
+              except Exception as err:
+                  print('Stopped',type(err).__name__)
+                  raise SystemExit(1) from None
+          PYTHON
