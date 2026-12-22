@@ -40,6 +40,34 @@ class Batch:
         self.paths = {}
         self.spool = tempfile.TemporaryDirectory(prefix='procedure-csv-')
         self.bound = False
+        self.mode = 'legacy'
+        self.snapshot = None
+
+    def configure(self, mode, snapshot):
+        if mode not in ('stage', 'render') or self.bound:
+            raise ValueError('Invalid batch mode')
+        self.mode, self.snapshot = mode, snapshot
+
+    def already_saved(self, slug):
+        return slug in self.existing
+
+    def _present(self, slug):
+        # Workers only need the inventory. The separate renderer downloads
+        # and validates every checkpoint before any release is possible.
+        if self.mode != 'stage':
+            return False
+        if not self.bound or slug not in self.plan:
+            raise ValueError('Unplanned area')
+        try:
+            info = self.client.head_object(Bucket=self.bucket, Key=self.root+slug+'.json.gz')
+        except Exception as err:
+            if missing(err):
+                return False
+            raise
+        if not re.fullmatch('[0-9a-f]{64}', info['Metadata']['sha256']):
+            raise ValueError('Invalid checkpoint metadata')
+        self._account(info['ContentLength'])
+        return True
 
     def _get(self, key):
         try:
@@ -54,7 +82,8 @@ class Batch:
                                Metadata={'sha256':digest(raw)})
 
     def bind(self, plan):
-        if not plan or len(set(plan))!=len(plan):
+        if (not plan or len(set(plan))!=len(plan)
+                or any(not re.fullmatch('[a-z0-9-]+', slug) for slug in plan)):
             raise ValueError('Empty or duplicate area plan')
         signature = encode([self.identity,plan])
         old = self._get('plan.json')
@@ -64,6 +93,7 @@ class Batch:
             raise ValueError('Checkpoint inputs changed. Review before starting another edition.')
         self.plan = set(plan)
         self.bound = True
+        self.existing = {slug for slug in plan if self._present(slug)} if self.mode == 'stage' else set()
 
     def _account(self, size):
         self.total += size
@@ -75,9 +105,13 @@ class Batch:
             raise ValueError('Unexpected area')
         if self.clock() >= self.deadline or self.count >= self.max_areas:
             raise Pending()
+        if self.mode == 'stage':
+            return None
         key = slug+'.json.gz'
         obj = self._get(key)
         if obj is None:
+            if self.mode == 'render':
+                raise ValueError('Missing checkpoint. Resume staging first.')
             return None
         self._account(obj['ContentLength'])
         raw = obj['Body'].read()
@@ -97,8 +131,12 @@ class Batch:
             raise ValueError('Incomplete area '+slug)
 
     def save(self,slug,codes,items):
-        if not self.bound or slug not in self.plan or slug in self.paths:
+        if not self.bound or slug not in self.plan or slug in self.paths or slug in self.existing:
             raise ValueError('Unexpected checkpoint write')
+        if self.snapshot:
+            self.snapshot.check()
+        if self.mode == 'render':
+            raise ValueError('Renderer cannot write checkpoints')
         self.validate(slug,codes,items)
         raw = gzip.compress(encode([self.identity,slug,items]), compresslevel=2,mtime=0)
         self._account(len(raw))
@@ -118,7 +156,7 @@ class Batch:
 
     def complete(self):
         # Always use a fresh runner for final rendering, even after the last batch.
-        if self.count:
+        if self.count or self.mode == 'stage':
             raise Pending()
         if not self.bound or set(self.paths)!=self.plan:
             raise ValueError('Incomplete release')
@@ -128,6 +166,7 @@ def identity(here,etag,day):
     # An edition must also pin the upstream immutable partition set. Never key
     # it on a changing reports-only git commit or an individual runner ID.
     files = ('procedure_pages.py','procedure_batches.py','procedure_exports.py',
-             'proof.py','visuals.py','codes89.csv','procedure_slugs.csv','more_pages.py')
-    return [etag,day.isoformat()[:7],os.environ.get('PROCEDURE_EXPORT_GUARD','0'),
+             'procedure_snapshot.py','procedure_disk.py','home_bits.py','regions.py','dfw_metro.json','procedure_release.py','hospital_display.py',
+             'state_scopes.json','proof.py','visuals.py','codes89.csv','procedure_slugs.csv','more_pages.py')
+    return [etag,day.isoformat(),os.environ.get('PROCEDURE_SOURCE_SHA',''),os.environ.get('PROCEDURE_EXPORT_GUARD','0'),
             [digest((Path(here)/name).read_bytes()) for name in files]]

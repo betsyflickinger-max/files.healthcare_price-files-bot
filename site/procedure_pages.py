@@ -2134,6 +2134,8 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
         for a in todo:
             mine = [c for c in codes if c in has[a['slug']]]
             if batch:
+                if batch.already_saved(a['slug']):
+                    continue
                 restored = batch.restore(a['slug'], mine)
                 if restored is not None:
                     batch.park(a['slug'],restored)
@@ -2178,8 +2180,10 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
     n_written = 0
     for a in live:
         au, D_med = area_url_slug(a['slug']), pages[a['slug']][1]
+        if batch and batch.mode == 'render':
+            batch.load_area(a['slug'], summaries)
         mine = [(slugs[c], summaries[(a['slug'], c)]) for c in codes if (a['slug'], c) in summaries]
-        if batch:
+        if batch and batch.mode != 'render':
             for code, rows in batch.exports(a['slug']).items():
                 summaries[(a['slug'],code)]['csv'] = rows
         if a in todo or rerender:   # rerender: write every page again from saved figures (after a retry on a newer site)
@@ -2222,6 +2226,8 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
         open(os.path.join(out, au, 'index.html'), 'w', encoding='utf-8').write(area_index(a, mine, au, a['path'], more_n(au)))
         sitemap.append(f'/costs/{au}/')
         sitemap += [f'/costs/{au}/{ps}/' for ps, s in mine if s.get('index', s['any'])]
+        if batch and batch.mode == 'render':
+            batch.finish_area(a['slug'], summaries, [v['code'] for _,v in mine])
     for c, n, cat, ps in procs:
         per = [(a, area_url_slug(a['slug']), summaries.get((a['slug'], c))) for a in live]
         d = os.path.join(out, ps)
@@ -2241,6 +2247,10 @@ def build(site_dir, store, only_areas=None, only_codes=None, prev=None, rerender
     about_page(site)
     for v in summaries.values():
         v.pop('csv', None)
+    if batch and batch.mode == 'render':
+        info = dict(fp=fps, built=TODAY.isoformat(), pages=n_written, notes_changed=notes_changed)
+        batch.stream(os.path.join(batch.spool.name,'complete.json'), info, [a['slug'] for a in live])
+        return info
     slim = {f'{k[0]}|{k[1]}': v for k, v in summaries.items()}
     return {'fp': fps, 'summaries': slim, 'built': TODAY.isoformat(), 'pages': n_written, 'notes_changed': notes_changed}
 
@@ -2368,6 +2378,9 @@ def deploy(force=False, only_areas=None):
     those areas rebuild even if their figures haven't changed (Nov 8, 2026)."""
     # Nov 8, 2026: --force with --areas rebuilds just those areas no matter what, keeping the last run's figures for the rest
     # (a forced rebuild of every area runs past GitHub's 5h40m job limit, so code changes go out in batches)
+    global TODAY
+    if os.environ.get('PROCEDURE_BATCH_EDITION'):
+        TODAY = dt.date.fromisoformat(os.environ['PROCEDURE_REPORT_DAY'])
     force_some = bool(force and only_areas)
     if force_some:
         force = False
@@ -2397,7 +2410,12 @@ def deploy(force=False, only_areas=None):
         if edition:
             if before != etag:
                 raise ValueError('Release moved during download')
-            batch = batches.Batch(s3,B,edition,batches.identity(HERE,etag,TODAY))
+            from procedure_snapshot import Snapshot
+            snapshot = Snapshot(s3, B, edition, os.environ.get('PROCEDURE_SOURCE_SHA', ''), etag, TODAY)
+            from procedure_disk import DiskBatch
+            cls = DiskBatch if os.environ.get('PROCEDURE_PASS') == 'render' else batches.Batch
+            batch = cls(s3,B,edition,batches.identity(HERE,etag,TODAY))
+            batch.configure(os.environ.get('PROCEDURE_PASS',''), snapshot)
         with tarfile.open(f'{d}/site.tgz') as t:
             t.extractall(d, filter='fully_trusted')
         if not os.path.isfile(f'{d}/site/price-finder/index.html') or not os.path.isdir(f'{d}/functions'):
@@ -2424,12 +2442,18 @@ def deploy(force=False, only_areas=None):
                 print('layout not updated:', e)
         home_before = open(f'{d}/site/index.html', encoding='utf-8').read()
         try:
-            st = build(d, Store(d), only_areas, prev=prev, rerender=not first,
+            store = Store(d)
+            if batch:
+                store.s3 = snapshot
+            st = build(d, store, only_areas, prev=prev, rerender=not first,
                        force_some=force_some and first, batch=batch)
+            if batch:
+                snapshot.check()
+                print('All checkpoints restored and rendered. Release gate checked separately.')
             if batch and os.environ.get('PROCEDURE_BATCH_RELEASE') != '1':
                 raise batches.Pending()
         except batches.Pending:
-            print('Batch staged. No publication or follow-up writes.')
+            print(f'Batch {batch.mode}: {batch.count} new checkpoints. No publication or follow-up writes.')
             if os.environ.get('GITHUB_OUTPUT'):
                 with open(os.environ['GITHUB_OUTPUT'],'a') as report:
                     print('pending=true',file=report)
@@ -2465,7 +2489,11 @@ def deploy(force=False, only_areas=None):
             if name != '.wrangler':          # wrangler's scratch folder isn't part of the site
                 t.add(f'{d}/{name}', arcname=f'./{name}')
     s3.upload_file('/tmp/costs-site.tgz', B, KEY)
-    s3.put_object(Bucket=B, Key=SKEY, Body=json.dumps(st).encode())
+    if batch:
+        with open(os.path.join(batch.spool.name,'complete.json'),'rb') as state:
+            s3.put_object(Bucket=B, Key=SKEY, Body=state)
+    else:
+        s3.put_object(Bucket=B, Key=SKEY, Body=json.dumps(st).encode())
     print('deployed and saved to', KEY)
     deploy_lock.release()
 
