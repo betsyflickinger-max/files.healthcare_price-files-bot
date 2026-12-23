@@ -1,0 +1,1037 @@
+name: Synthetic relay 111
+'on':
+  push:
+    branches:
+    - isolated-relay-111-fa38b6
+permissions: {}
+concurrency:
+  group: isolated-relay-111-fa38b6
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    if: github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/isolated-relay-111-fa38b6'
+    timeout-minutes: 15
+    steps:
+    - name: Create synthetic sender only
+      run: "cat > sender.py <<'CODE'\nimport os,sys,hashlib,json,subprocess,pathlib\nn=int(sys.argv[1])\nassert 1<=n<=100\nprev=pathlib.Path('r%03d.json'%(n-1))\nrun=os.environ['GITHUB_RUN_ID']\nif n==1:head=hashlib.sha256(('fixture-'+run).encode()).hexdigest()\nelse:\n    assert prev.is_file()\n    head=hashlib.sha256(prev.read_bytes()).hexdigest()\ni=(n-1)//2\nx=[run,n,head,i,'reserve' if n%2 else 'confirm']\nif n%2==0:\n    p=subprocess.Popen([sys.executable,'-I','-c','import sys,time;print(int(sys.argv[1])**2,flush=True);time.sleep(30)',str(i)],stdout=subprocess.PIPE,text=True)\n    try:\n        result=int(p.stdout.readline())\n        assert result==i*i\n        x.append(result)\n    finally:\n        p.kill()\n        assert p.wait(timeout=3)<0\nraw=json.dumps(x,separators=(',',':')).encode()\nassert len(raw)<256\nwith open('r%03d.json'%n,'xb') as f:f.write(raw)\nif n==100:\n    with open(os.environ['GITHUB_OUTPUT'],'a') as f:print('head='+hashlib.sha256(raw).hexdigest(),file=f)\n\
+        CODE\n"
+    - name: Prepare 001
+      run: python3 -I sender.py 1
+    - name: Persist 001
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr001
+        path: r001.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 002
+      run: python3 -I sender.py 2
+    - name: Persist 002
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr002
+        path: r002.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 003
+      run: python3 -I sender.py 3
+    - name: Persist 003
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr003
+        path: r003.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 004
+      run: python3 -I sender.py 4
+    - name: Persist 004
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr004
+        path: r004.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 005
+      run: python3 -I sender.py 5
+    - name: Persist 005
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr005
+        path: r005.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 006
+      run: python3 -I sender.py 6
+    - name: Persist 006
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr006
+        path: r006.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 007
+      run: python3 -I sender.py 7
+    - name: Persist 007
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr007
+        path: r007.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 008
+      run: python3 -I sender.py 8
+    - name: Persist 008
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr008
+        path: r008.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 009
+      run: python3 -I sender.py 9
+    - name: Persist 009
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr009
+        path: r009.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 010
+      run: python3 -I sender.py 10
+    - name: Persist 010
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr010
+        path: r010.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 011
+      run: python3 -I sender.py 11
+    - name: Persist 011
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr011
+        path: r011.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 012
+      run: python3 -I sender.py 12
+    - name: Persist 012
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr012
+        path: r012.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 013
+      run: python3 -I sender.py 13
+    - name: Persist 013
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr013
+        path: r013.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 014
+      run: python3 -I sender.py 14
+    - name: Persist 014
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr014
+        path: r014.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 015
+      run: python3 -I sender.py 15
+    - name: Persist 015
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr015
+        path: r015.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 016
+      run: python3 -I sender.py 16
+    - name: Persist 016
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr016
+        path: r016.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 017
+      run: python3 -I sender.py 17
+    - name: Persist 017
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr017
+        path: r017.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 018
+      run: python3 -I sender.py 18
+    - name: Persist 018
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr018
+        path: r018.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 019
+      run: python3 -I sender.py 19
+    - name: Persist 019
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr019
+        path: r019.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 020
+      run: python3 -I sender.py 20
+    - name: Persist 020
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr020
+        path: r020.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 021
+      run: python3 -I sender.py 21
+    - name: Persist 021
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr021
+        path: r021.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 022
+      run: python3 -I sender.py 22
+    - name: Persist 022
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr022
+        path: r022.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 023
+      run: python3 -I sender.py 23
+    - name: Persist 023
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr023
+        path: r023.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 024
+      run: python3 -I sender.py 24
+    - name: Persist 024
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr024
+        path: r024.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 025
+      run: python3 -I sender.py 25
+    - name: Persist 025
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr025
+        path: r025.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 026
+      run: python3 -I sender.py 26
+    - name: Persist 026
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr026
+        path: r026.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 027
+      run: python3 -I sender.py 27
+    - name: Persist 027
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr027
+        path: r027.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 028
+      run: python3 -I sender.py 28
+    - name: Persist 028
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr028
+        path: r028.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 029
+      run: python3 -I sender.py 29
+    - name: Persist 029
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr029
+        path: r029.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 030
+      run: python3 -I sender.py 30
+    - name: Persist 030
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr030
+        path: r030.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 031
+      run: python3 -I sender.py 31
+    - name: Persist 031
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr031
+        path: r031.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 032
+      run: python3 -I sender.py 32
+    - name: Persist 032
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr032
+        path: r032.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 033
+      run: python3 -I sender.py 33
+    - name: Persist 033
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr033
+        path: r033.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 034
+      run: python3 -I sender.py 34
+    - name: Persist 034
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr034
+        path: r034.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 035
+      run: python3 -I sender.py 35
+    - name: Persist 035
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr035
+        path: r035.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 036
+      run: python3 -I sender.py 36
+    - name: Persist 036
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr036
+        path: r036.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 037
+      run: python3 -I sender.py 37
+    - name: Persist 037
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr037
+        path: r037.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 038
+      run: python3 -I sender.py 38
+    - name: Persist 038
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr038
+        path: r038.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 039
+      run: python3 -I sender.py 39
+    - name: Persist 039
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr039
+        path: r039.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 040
+      run: python3 -I sender.py 40
+    - name: Persist 040
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr040
+        path: r040.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 041
+      run: python3 -I sender.py 41
+    - name: Persist 041
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr041
+        path: r041.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 042
+      run: python3 -I sender.py 42
+    - name: Persist 042
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr042
+        path: r042.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 043
+      run: python3 -I sender.py 43
+    - name: Persist 043
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr043
+        path: r043.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 044
+      run: python3 -I sender.py 44
+    - name: Persist 044
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr044
+        path: r044.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 045
+      run: python3 -I sender.py 45
+    - name: Persist 045
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr045
+        path: r045.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 046
+      run: python3 -I sender.py 46
+    - name: Persist 046
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr046
+        path: r046.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 047
+      run: python3 -I sender.py 47
+    - name: Persist 047
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr047
+        path: r047.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 048
+      run: python3 -I sender.py 48
+    - name: Persist 048
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr048
+        path: r048.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 049
+      run: python3 -I sender.py 49
+    - name: Persist 049
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr049
+        path: r049.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 050
+      run: python3 -I sender.py 50
+    - name: Persist 050
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr050
+        path: r050.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 051
+      run: python3 -I sender.py 51
+    - name: Persist 051
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr051
+        path: r051.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 052
+      run: python3 -I sender.py 52
+    - name: Persist 052
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr052
+        path: r052.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 053
+      run: python3 -I sender.py 53
+    - name: Persist 053
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr053
+        path: r053.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 054
+      run: python3 -I sender.py 54
+    - name: Persist 054
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr054
+        path: r054.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 055
+      run: python3 -I sender.py 55
+    - name: Persist 055
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr055
+        path: r055.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 056
+      run: python3 -I sender.py 56
+    - name: Persist 056
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr056
+        path: r056.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 057
+      run: python3 -I sender.py 57
+    - name: Persist 057
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr057
+        path: r057.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 058
+      run: python3 -I sender.py 58
+    - name: Persist 058
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr058
+        path: r058.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 059
+      run: python3 -I sender.py 59
+    - name: Persist 059
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr059
+        path: r059.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 060
+      run: python3 -I sender.py 60
+    - name: Persist 060
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr060
+        path: r060.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 061
+      run: python3 -I sender.py 61
+    - name: Persist 061
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr061
+        path: r061.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 062
+      run: python3 -I sender.py 62
+    - name: Persist 062
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr062
+        path: r062.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 063
+      run: python3 -I sender.py 63
+    - name: Persist 063
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr063
+        path: r063.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 064
+      run: python3 -I sender.py 64
+    - name: Persist 064
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr064
+        path: r064.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 065
+      run: python3 -I sender.py 65
+    - name: Persist 065
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr065
+        path: r065.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 066
+      run: python3 -I sender.py 66
+    - name: Persist 066
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr066
+        path: r066.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 067
+      run: python3 -I sender.py 67
+    - name: Persist 067
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr067
+        path: r067.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 068
+      run: python3 -I sender.py 68
+    - name: Persist 068
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr068
+        path: r068.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 069
+      run: python3 -I sender.py 69
+    - name: Persist 069
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr069
+        path: r069.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 070
+      run: python3 -I sender.py 70
+    - name: Persist 070
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr070
+        path: r070.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 071
+      run: python3 -I sender.py 71
+    - name: Persist 071
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr071
+        path: r071.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 072
+      run: python3 -I sender.py 72
+    - name: Persist 072
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr072
+        path: r072.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 073
+      run: python3 -I sender.py 73
+    - name: Persist 073
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr073
+        path: r073.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 074
+      run: python3 -I sender.py 74
+    - name: Persist 074
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr074
+        path: r074.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 075
+      run: python3 -I sender.py 75
+    - name: Persist 075
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr075
+        path: r075.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 076
+      run: python3 -I sender.py 76
+    - name: Persist 076
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr076
+        path: r076.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 077
+      run: python3 -I sender.py 77
+    - name: Persist 077
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr077
+        path: r077.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 078
+      run: python3 -I sender.py 78
+    - name: Persist 078
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr078
+        path: r078.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 079
+      run: python3 -I sender.py 79
+    - name: Persist 079
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr079
+        path: r079.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 080
+      run: python3 -I sender.py 80
+    - name: Persist 080
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr080
+        path: r080.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 081
+      run: python3 -I sender.py 81
+    - name: Persist 081
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr081
+        path: r081.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 082
+      run: python3 -I sender.py 82
+    - name: Persist 082
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr082
+        path: r082.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 083
+      run: python3 -I sender.py 83
+    - name: Persist 083
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr083
+        path: r083.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 084
+      run: python3 -I sender.py 84
+    - name: Persist 084
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr084
+        path: r084.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 085
+      run: python3 -I sender.py 85
+    - name: Persist 085
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr085
+        path: r085.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 086
+      run: python3 -I sender.py 86
+    - name: Persist 086
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr086
+        path: r086.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 087
+      run: python3 -I sender.py 87
+    - name: Persist 087
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr087
+        path: r087.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 088
+      run: python3 -I sender.py 88
+    - name: Persist 088
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr088
+        path: r088.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 089
+      run: python3 -I sender.py 89
+    - name: Persist 089
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr089
+        path: r089.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 090
+      run: python3 -I sender.py 90
+    - name: Persist 090
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr090
+        path: r090.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 091
+      run: python3 -I sender.py 91
+    - name: Persist 091
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr091
+        path: r091.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 092
+      run: python3 -I sender.py 92
+    - name: Persist 092
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr092
+        path: r092.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 093
+      run: python3 -I sender.py 93
+    - name: Persist 093
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr093
+        path: r093.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 094
+      run: python3 -I sender.py 94
+    - name: Persist 094
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr094
+        path: r094.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 095
+      run: python3 -I sender.py 95
+    - name: Persist 095
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr095
+        path: r095.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 096
+      run: python3 -I sender.py 96
+    - name: Persist 096
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr096
+        path: r096.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 097
+      run: python3 -I sender.py 97
+    - name: Persist 097
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr097
+        path: r097.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 098
+      run: python3 -I sender.py 98
+    - name: Persist 098
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr098
+        path: r098.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 099
+      run: python3 -I sender.py 99
+    - name: Persist 099
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr099
+        path: r099.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    - name: Prepare 100
+      run: python3 -I sender.py 100
+      id: last
+    - name: Persist 100
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: sr100
+        path: r100.json
+        retention-days: 1
+        if-no-files-found: error
+        overwrite: false
+    outputs:
+      head: ${{ steps.last.outputs.head }}
+  restore:
+    runs-on: ubuntu-latest
+    if: github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/isolated-relay-111-fa38b6'
+    timeout-minutes: 15
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: sr*
+        path: received
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Verify external receipts only
+      env:
+        EXPECTED: ${{ needs.send.outputs.head }}
+      run: "python3 -I - <<'CODE'\nimport os,json,hashlib,pathlib\nroot=pathlib.Path('received')\nassert sorted(p.name for p in root.iterdir())==['r%03d.json'%n for n in range(1,101)]\nrun=os.environ['GITHUB_RUN_ID']\nchain=hashlib.sha256(('fixture-'+run).encode()).hexdigest()\ntotal=0\nfor n in range(1,101):\n    p=root/('r%03d.json'%n)\n    assert p.is_file() and not p.is_symlink()\n    b=p.read_bytes()\n    total+=len(b)\n    i=(n-1)//2\n    expected=[run,n,chain,i]+(['reserve'] if n%2 else ['confirm',i*i])\n    assert json.loads(b)==expected and len(b)<256\n    chain=hashlib.sha256(b).hexdigest()\nassert chain==os.environ['EXPECTED'] and total<25600\nprint('Verified 100 ordered records, 50 synthetic pairs, bytes',total,'head',chain)\nCODE\n"
+    needs: send
