@@ -1,0 +1,265 @@
+name: Deploy verified protected CSV cache policy
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/csv-cache-once.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: csv-cache-once
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: pip install boto3==1.39.10
+      - name: Deploy verified protected CSV cache policy
+        env:
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+          STORAGE_REGION: ${{ vars.STORAGE_REGION }}
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.B2_BUCKET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AWS_RETRY_MODE: adaptive
+          AWS_MAX_ATTEMPTS: '1'
+        shell: python
+        run: |
+          """Correct only the reviewed protected CSV response policy in one immutable release."""
+          import hashlib, json, os, re, shutil, subprocess, sys, tarfile, time, urllib.request
+          from pathlib import Path
+          import boto3
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          sys.path.insert(0, 'site')
+          import deploy_lock as lock
+          import pages_spill
+
+
+
+          BASE = '6e6d2883bec563eff78a439a712ae4484733a74940a3cbed589315a648c0ed69'
+          OLD = 'f30741e9-d673-41c1-97c4-5562f5fc1e00'
+          KEY = 'site/deploy/current.tgz'
+          SAVE = 'site/deploy/recovery/' + BASE + '/'
+          PROJECT = 'upfront-dfw-preview'
+          def settings(source):
+              env = dict(source)
+              for key in source:
+                  if key.startswith(('R2_', 'SITE_R2_', 'STORAGE_', 'CLOUDFLARE_')):
+                      env[key] = ''.join(source[key].split())
+              return env
+          ENV = settings(os.environ)
+          def require(ok):
+              if not ok:
+                  raise RuntimeError('Release check failed')
+          def sha(z):
+              return hashlib.sha256(z).hexdigest()
+          def digest(p):
+              with p.open('rb') as f:
+                  return hashlib.file_digest(f,'sha256').hexdigest()
+          def cloud(path='',method='GET'):
+              url='https://api.cloudflare.com/client/v4/accounts/'+ENV['CLOUDFLARE_ACCOUNT_ID']+'/pages/projects/'+PROJECT+path
+              req=urllib.request.Request(url,method=method,headers={'Authorization':'Bearer '+ENV['CLOUDFLARE_API_TOKEN']})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  data=json.load(response)
+              require(data['success'])
+              return data['result']
+          def current():
+              return cloud()['canonical_deployment']
+
+
+          POLICY = "// Final response policy around the existing authentication and route handlers.\nexport async function onRequest(ctx) {\n  const response = await authenticatedResponse(ctx);\n  let path = new URL(ctx.request.url).pathname;\n  try { path = decodeURIComponent(path); } catch { /* use original path */ }\n  const csv = /\\.csv(?:\\/|$)/i.test(path)\n    || /^\\s*(?:text|application)\\/csv\\b/i.test(response.headers.get('Content-Type') || '')\n    || /\\.csv\\b/i.test(response.headers.get('Content-Disposition') || '');\n  if (!csv) return response;\n  const out = new Response(response.body, response);\n  for (const key of ['Expires','Age','Last-Modified','ETag','Surrogate-Key']) out.headers.delete(key);\n  out.headers.set('Cache-Control','private, no-store, max-age=0, must-revalidate');\n  for (const key of ['CDN-Cache-Control','Cloudflare-CDN-Cache-Control','Surrogate-Control'])\n    out.headers.set(key,'no-store');\n  return out;\n}\n"
+          def stage(root):
+              path=root/'functions/_middleware.js'
+              require(digest(path)=='f1ea3d4a9ce2fe9115e462181d5e13e28ca9c7acd610aba5ecb112b61c6a69f7')
+              require(digest(root/'functions/costs/[[path]].js')=='f6d672dd6e18c21aa304fd1e0e244c294efc9da77990c64fb6bb0e6275265f8c')
+              require(digest(root/'procedure-release.json')=='7b40adc880eab2aad2c203588d11e9a276fdb5941652f483f503c56df98f9b53')
+              text=path.read_text()
+              anchor='export async function onRequest('
+              require(text.count(anchor)==1 and 'async function authenticatedResponse(' not in text)
+              path.write_text(text.replace(anchor,'async function authenticatedResponse(')+'\n'+POLICY)
+              require(digest(path)=='c945c530fc014e9d0d35641fe6a3cd602933f95f46bbfee36889494866ca5405')
+              return [path]
+
+          def view(root,dest,changed):
+              require((root/'functions/costs/[[path]].js').is_file())
+              shutil.copytree(root/'functions',dest/'functions')
+              count=0
+              for p in (root/'site').rglob('*'):
+                  if p.is_file() and not pages_spill.PAGE.match(p.relative_to(root/'site').as_posix()):
+                      target=dest/p.relative_to(root)
+                      target.parent.mkdir(parents=True,exist_ok=True)
+                      os.link(p,target)
+                      count+=1
+              require(count==9200 and all((dest/p.relative_to(root)).is_file() for p in changed))
+              return count
+
+          def publish(dest):
+              clean={k:ENV[k] for k in ('HOME','PATH','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID','GITHUB_SHA')}
+              clean.update(WRANGLER_SEND_METRICS='false',CI='true')
+              result=subprocess.run(['npx','--yes','wrangler@3.114.0','pages','deploy','site','--project-name',PROJECT,
+                                     '--branch','main','--commit-dirty=true','--commit-hash',ENV['GITHUB_SHA']],
+                                    cwd=dest,env=clean,capture_output=True,timeout=420)
+              require(result.returncode==0)
+              for _ in range(30):
+                  d=current()
+                  if d['id']!=OLD:
+                      require(d['deployment_trigger']['metadata']['commit_hash']==ENV['GITHUB_SHA'] and d['latest_stage']['status']=='success')
+                      return d['id']
+                  time.sleep(3)
+              raise RuntimeError('Release not confirmed')
+
+
+          STATE_WRITERS = {
+              "site/hosp_area.py": "f188202971b3acdf9e262c09661623aa9301f523c902c75627fc31ced4e19793",
+              "site/city_page.py": "a0e216912a57fb4d7d65e3c8a80d18a93c0d614580ae9caf17b61311416ebba1",
+              "site/pages_loop.py": "b1c2d3eb9719badd2a6b3f06f9dfc5a09e4bf9634a40bc5a37b58606f38f5d9b",
+              "site/deploy_lock.py": "3194386557602e2296122c1b0fa4e3defe044ce4dfdc5fe1ca9b544ba6e49aa6",
+              "site/orchestrate_tx.py": "b0804e1b23a6c98c853d0138f97ab875a4595c3cb08285f24aed9a48381a874e",
+              "site/orchestrate.py": "8ee7e13138a3578a22e817ac169cb589cbeacf58be6c5c4804c8484bf1ba4bb2",
+              "site/pages_spill.py": "949049a5123941c40c081f03cbd89379c1d58ccd0339f0d254aafbde5f90d37e",
+              "site/procedure_release.py": "fd7978a0b0252cc4aa9c4e88efec96818e56684a231704193a08ee4aa74ca195"
+          }
+
+          def quiet():
+              repo='https://api.github.com/repos/'+ENV['GITHUB_REPOSITORY']
+              def read_json(path):
+                  req=urllib.request.Request(repo+path,headers={'Authorization':'Bearer '+ENV['GH_TOKEN']})
+                  with urllib.request.urlopen(req,timeout=20) as f:
+                      return json.loads(f.read(2000000))
+              require(read_json('/git/ref/heads/main')['object']['sha']==ENV['GITHUB_SHA'])
+              for status in ['in_progress','queued','waiting']:
+                  for attempt in range(3):
+                      runs=read_json('/actions/runs?status='+status+'&per_page=40&ts='+str(time.time_ns()))
+                      if runs['total_count']==len(runs['workflow_runs']):
+                          break
+                      time.sleep(2)
+                  require(runs['total_count']==len(runs['workflow_runs']))
+                  for r in runs['workflow_runs']:
+                      if r['name'] in ('Procedure pages','State Price Finder pages (shared)','Website build'):
+                          # This exact state loop and its children acquire the shared lease
+                          # before downloading the archive. Procedure builds do not.
+                          if (r['name']=='State Price Finder pages (shared)' and
+                              r['id']==51188054815 and r['head_sha']=='f069a37422fa7d7f35cb95e59c15d07afd0b83d3'):
+                              for path,pin in STATE_WRITERS.items():
+                                  require(digest(Path(path))==pin)
+                              continue
+                          jobs=read_json('/actions/runs/'+str(r['id'])+'/jobs?per_page=70')
+                          require(len(jobs['jobs'])==jobs['total_count'])
+                          require(not any(j['status']!='completed' and (r['name']!='State Price Finder pages (shared)' or j['name']=='pages') for j in jobs['jobs']))
+          def run(s,b):
+              def head(key=KEY):
+                  return s.head_object(Bucket=b,Key=key)
+              def read():
+                  try:
+                      return json.loads(s.get_object(Bucket=b,Key=lock.KEY)['Body'].read(8192))
+                  except ClientError as e:
+                      if e.response['Error']['Code']=='NoSuchKey':
+                          return None
+                      raise
+              lock._read=read
+              def idle():
+                  quiet()
+                  require(cloud('/deployments/'+OLD)['latest_stage']['status']=='success')
+                  require(current()['id']==OLD and head()['ETag']==original)
+                  require(all(d['latest_stage']['status'] in ('success','failure','canceled','skipped')
+                              for d in cloud('/deployments?env=production&per_page=5')))
+              require(cloud()['deployment_configs']['production']['env_vars'].get('PREVIEW_PASSWORD'))
+              initial=head()
+              require(initial['Metadata']['release-sha256']==BASE and initial['ContentLength']==610740005)
+              original=initial['ETag']
+              idle()
+              require(read() is None)
+              require(not s.list_objects_v2(Bucket=b,Prefix=SAVE,MaxKeys=1).get('Contents'))
+              root=Path('bundle')
+              oldfile=Path('old.tgz')
+              newfile=Path('new.tgz')
+              response=s.get_object(Bucket=b,Key=KEY,IfMatch=original)
+              require(response['ContentLength']==610740005)
+              with oldfile.open('xb') as f:
+                  for piece in response['Body'].iter_chunks(1024*1024):
+                      f.write(piece)
+              require(digest(oldfile)==BASE)
+              with tarfile.open(oldfile) as t:
+                  t.extractall(root,filter='data')
+              changed=stage(root)
+              dest=Path('publish')
+              print('Verified release inputs',view(root,dest,changed),flush=True)
+              with tarfile.open(newfile,'w:gz',compresslevel=6) as t:
+                  for p in sorted(root.iterdir()):
+                      t.add(p,arcname='./'+p.name)
+              require(newfile.stat().st_size<611000000)
+              revision=digest(newfile)
+              def save(file,key,pin):
+                  s.upload_file(str(file),b,key,ExtraArgs={'Metadata':{'release-sha256':pin}})
+                  h=head(key)
+                  require(h['Metadata']['release-sha256']==pin and h['ContentLength']==file.stat().st_size)
+              idle()
+              require(read() is None)
+              save(oldfile,SAVE+'before.tgz',BASE)
+              print('Verified rollback copy',flush=True)
+              idle()
+              require(read() is None)
+              token=lock.acquire(s,b,'protected CSV cache safeguards',wait_min=0)
+              def owned():
+                  require((read() or {}).get('token')==token)
+              try:
+                  owned()
+                  idle()
+                  owned()
+                  try:
+                      require(digest(dest/'functions/_middleware.js')=='c945c530fc014e9d0d35641fe6a3cd602933f95f46bbfee36889494866ca5405')
+                      owned()
+                      deployment=publish(dest)
+                      owned()
+                      require(current()['id']==deployment and head()['ETag']==original)
+                      save(newfile,KEY,revision)
+                      owned()
+                      require(current()['id']==deployment)
+                      record=dict(prior=BASE,release=revision,commit=ENV['GITHUB_SHA'],deployment=deployment,
+                                  files={p.relative_to(root).as_posix():digest(p) for p in changed})
+                      s.put_object(Bucket=b,Key=SAVE+'receipt.json',Body=json.dumps(record).encode())
+                      print('Verified deployment',deployment,revision,flush=True)
+                  except Exception:
+                      owned()
+                      d=current()
+                      if d['id']!=OLD and d['deployment_trigger']['metadata'].get('commit_hash')==ENV['GITHUB_SHA']:
+                          h=head()
+                          require(h['ETag']==original or h['Metadata'].get('release-sha256')==revision)
+                          cloud('/deployments/'+OLD+'/rollback','POST')
+                          if h['ETag']!=original:
+                              save(oldfile,KEY,BASE)
+                          require(current()['id']==OLD)
+                          print('Restored prior deployment',flush=True)
+                      raise
+              finally:
+                  lock.release()
+
+          def main():
+              require(json.loads(Path('site/month_hold.json').read_bytes())['hold'] is True)
+              require(re.fullmatch(r'[0-9a-f]{32}', ENV['CLOUDFLARE_ACCOUNT_ID']))
+              require(re.fullmatch(r'https://[a-z0-9.-]+[.]backblazeb2[.]com', ENV['STORAGE_ENDPOINT']))
+              def client(endpoint,region,prefix):
+                  return boto3.client('s3',endpoint_url=endpoint,region_name=region,
+                                      aws_access_key_id=ENV[prefix+'ACCESS_KEY_ID'],aws_secret_access_key=ENV[prefix+'SECRET_ACCESS_KEY'],
+                                      config=Config(retries={'total_max_attempts':1}))
+              s=client(ENV['STORAGE_ENDPOINT'],ENV['STORAGE_REGION'] or 'auto','R2_')
+              run(s,ENV['R2_BUCKET'])
+
+          if __name__ == "__main__":
+              main()
