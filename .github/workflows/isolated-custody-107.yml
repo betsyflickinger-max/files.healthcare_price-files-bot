@@ -1,0 +1,140 @@
+name: Checkpoint custody 107
+on:
+  push:
+    branches: [isolated-custody-107-c829db]
+permissions: {}
+concurrency:
+  group: isolated-custody-107-c829db
+  cancel-in-progress: false
+jobs:
+  emergency:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate emergency rules against disposable local fixtures
+        run: |
+          python3 -I - <<'PYTHON'
+          """Pure validation and disposable local rehearsal. No storage client."""
+          import json,hashlib,copy,tempfile,secrets
+          from pathlib import Path
+          def check(ok):
+           if not ok:raise ValueError('stop and reconcile')
+          def enc(x):return json.dumps(x,sort_keys=True,separators=(',',':')).encode()
+          def digest(x):return hashlib.sha256(x).hexdigest()
+          def validate(record,anchor,inventory,flags):
+           check(all(flags.get(k) is True for k in ('fenced','authority','private','no_pending','budget','current','policy','exclusive')))
+           check(digest(enc(record))==anchor and record['phase']=='precleanup')
+           run=record['run']
+           check(len(run)==32 and bytes.fromhex(run).hex()==run)
+           prefix='private/procedure-batches/probe-'+run+'/'
+           pins=record['pins']
+           check(set(pins)=={'one','two','manifest'} and len(inventory)==3)
+           ids=set()
+           for slot in ('one','two','manifest'):
+            name,uid,sha=pins[slot]
+            check(name==prefix+slot and isinstance(uid,str) and uid and uid not in ids)
+            ids.add(uid)
+            check(uid in inventory)
+            key,body=inventory[uid]
+            check(key==name and digest(body)==sha)
+           check(json.loads(inventory[pins['manifest'][1]][1])==[run,record['plan'],{s:pins[s] for s in ('one','two')}])
+           return [pins[k] for k in ('one','two','manifest')]
+          def drill():
+           run=secrets.token_hex(16);root='private/procedure-batches/probe-'+run+'/'
+           pins={};data={};plan=digest(b'fixture')
+           for slot in ('one','two','manifest'):
+            uid=secrets.token_hex(16)
+            b=enc([run,plan,pins]) if slot=='manifest' else slot.encode()
+            pins[slot]=[root+slot,uid,digest(b)]
+            data[uid]=(root+slot,b)
+           record=dict(phase='precleanup',run=run,pins=pins,plan=plan)
+           anchor=digest(enc(record))
+           flags=dict.fromkeys(('fenced','authority','private','no_pending','budget','current','policy','exclusive'),True)
+           def deny(r=record,d=data,f=flags):
+            try:validate(r,anchor,d,f)
+            except ValueError:return
+            raise RuntimeError('failed open')
+           for k in flags:deny(f=dict(flags,**{k:False}))
+           deny(r=dict(record,run='0'*32))
+           uid=pins['one'][1]
+           deny(d={**data,'extra':data[uid]})
+           deny(d={k:v for k,v in data.items() if k!=uid})
+           deny(d={**data,uid:(root+'one',b'changed')})
+           deny(d={**data,uid:(root+'other',data[uid][1])})
+           with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)
+            for key,(name,body) in data.items():(p/key).write_bytes(body)
+            (p/'sentinel').write_bytes(b'keep')
+            for name,key,sha in validate(record,anchor,data,flags):
+             check(digest((p/key).read_bytes())==sha and data[key][0]==name)
+             (p/key).unlink()
+            check(list(p.iterdir())==[p/'sentinel'] and (p/'sentinel').read_bytes()==b'keep')
+           print('Synthetic emergency gate passed. 13 refusals, 3 disposable files cleared, sentinel retained.')
+          if __name__=='__main__':drill()
+          PYTHON
+      - name: Check advertised permissions and empty prefixes only
+        env:
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+        run: |
+          python3 -I - <<'PYTHON'
+          """Read-only policy preflight. No object downloads or writes."""
+          import hashlib,json,base64,os,urllib.request,re
+          def need(ok):
+           if not ok:raise ValueError('hold')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+           def redirect_request(self,*a):raise ValueError('redirect')
+          def inspect(key,secret,bucket,endpoint,independent=False):
+           calls=0
+           def read(url,token,data=None):
+            nonlocal calls
+            calls+=1
+            need(calls<=4)
+            req=urllib.request.Request(url,headers={'Authorization':token},data=None if data is None else json.dumps(data).encode())
+            with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as f:
+             need(f.status==200)
+             raw=f.read(125000)
+             need(len(raw)<125000)
+             return json.loads(raw)
+           basic=base64.b64encode((key+':'+secret).encode()).decode()
+           a=read('https://api.backblazeb2.com/b2api/v2/b2_authorize_account','Basic '+basic)
+           need(re.fullmatch(r'https://api[0-9a-z-]*\.backblazeb2\.com',a['apiUrl']))
+           if not independent:need(a['s3ApiUrl']==endpoint.rstrip('/'))
+           def call(name,**kw):
+            return read(a['apiUrl']+'/b2api/v2/'+name,a['authorizationToken'],kw)
+           allowed=a['allowed']
+           caps=set(allowed['capabilities'])
+           need({'listBuckets','listFiles','readFiles'}<=caps)
+           if not independent:need({'writeFiles','deleteFiles'}<=caps)
+           b,=call('b2_list_buckets',accountId=a['accountId'],bucketName=bucket)['buckets']
+           need(b['accountId']==a['accountId'] and b['bucketName']==bucket and b['bucketType']=='allPrivate')
+           need(allowed.get('bucketId') in (None,b['bucketId']) and allowed.get('bucketName') in (None,bucket))
+           fingerprint=hashlib.sha256('/'.join([a['accountId'],b['bucketId'],bucket]).encode()).hexdigest()
+           need(fingerprint=='cff1f6dd060186b94e82e34ffb0791c246507027b2458e151040b0fcc7e1d5da' and b['revision']==5)
+           lock=b['fileLockConfiguration']
+           visible=lock['isClientAuthorizedToRead']
+           if visible is True:need(lock['value']['defaultRetention']['mode'] is None)
+           else:need(not independent and visible is False and lock['value'] is None)
+           rep=b['replicationConfiguration']
+           need(rep['isClientAuthorizedToRead'] is True and not (rep['value'] or {}).get('asReplicationSource'))
+           for prefix in ('private/procedure-batches/','private/procedure-inputs/'):
+            need(prefix.startswith(allowed.get('namePrefix') or ''))
+            need(not any(prefix.startswith(r['fileNamePrefix']) or r['fileNamePrefix'].startswith(prefix) for r in b['lifecycleRules']))
+            page=call('b2_list_file_versions',bucketId=b['bucketId'],prefix=prefix,maxFileCount=1)
+            need(page['files']==[] and page['nextFileName'] is None and page['nextFileId'] is None)
+           return dict(requests=calls,private=True,revision=5,retention_visible=visible,empty=True,writer_advertised={'writeFiles','deleteFiles'}<=caps)
+          def hosted():
+           try:
+            e=os.environ
+            print('Policy verified',inspect(*(e[k].strip() for k in ('B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY','B2_BUCKET','STORAGE_ENDPOINT'))))
+           except Exception as exc:
+            print('Hold',type(exc).__name__)
+            raise SystemExit(1) from None
+
+          import time
+          need(time.time()<1797998231)
+          hosted()
+          PYTHON
