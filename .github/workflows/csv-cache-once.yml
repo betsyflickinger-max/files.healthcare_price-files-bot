@@ -155,7 +155,7 @@ jobs:
                           # This exact state loop and its children acquire the shared lease
                           # before downloading the archive. Procedure builds do not.
                           if (r['name']=='State Price Finder pages (shared)' and
-                              r['id']==51124121715 and r['head_sha']=='4c9159b678cb80caa7e1c4030fdcb10bb6ef265a'):
+                              r['id']==51188054815 and r['head_sha']=='f069a37422fa7d7f35cb95e59c15d07afd0b83d3'):
                               for path,pin in STATE_WRITERS.items():
                                   require(digest(Path(path))==pin)
                               continue
