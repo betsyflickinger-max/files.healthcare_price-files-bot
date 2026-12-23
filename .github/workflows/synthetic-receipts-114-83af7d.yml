@@ -1,0 +1,58 @@
+name: Synthetic receipts 114
+'on':
+  push:
+    branches:
+    - isolated-receipts-114-83af7d
+permissions: {}
+concurrency:
+  group: isolated-receipts-114-83af7d
+  cancel-in-progress: false
+jobs:
+  sender:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/isolated-receipts-114-83af7d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - name: Generate two public disposable fixture files
+      run: "exec /usr/bin/python3 -I - <<'CODE'\nimport hashlib,json,os\nfrom pathlib import Path\nfrom cryptography.hazmat.primitives.ciphers.aead import AESGCM\nfrom cryptography.hazmat.primitives.kdf.scrypt import Scrypt\ndef require(ok):\n    if not ok: raise ValueError('Hold and reconcile')\ndef encode(x):\n    return json.dumps(x,sort_keys=True,separators=(',',':')).encode()\ndef digest(b):return hashlib.sha256(b).hexdigest()\ndef wrapping(pw,salt):\n    return AESGCM(Scrypt(salt=salt,length=32,n=131072,r=8,p=1).derive(pw))\ndef unlock(blob,pw,header):\n    require(blob.startswith(header) and len(blob)==len(header)+76)\n    salt=blob[len(header):len(header)+16]\n    return wrapping(pw,salt).decrypt(blob[-60:-48],blob[-48:],header+salt)\ndef decode(key,blob,label,run,n,head):\n    require(28<len(blob)<=2560)\n    b=AESGCM(key).decrypt(blob[:12],blob[12:],encode([label,run,n,head]))\n    row=json.loads(b)\n    require(encode(row)==b)\n    return row,digest(head.encode()+b)\ndef decision(local,confirmed):\n    # confirmed is a trusted external record, never supplied by the sender.\n    run,count,head=confirmed\n    require(type(count) is int and count>=0 and count<=len(local)<=count+1)\n    require(count>0 and all(x[0]==run and x[1]==i for i,x in enumerate(local,1)))\n    require(local[count-1]==confirmed)\n    if len(local)>count:\n        return 'HOLD_UNCONFIRMED_RESERVATION' if len(local)%2 else 'HOLD_UNCONFIRMED_RESULT'\n    return 'HOLD_PENDING' if count%2 else 'MATCHED_NO_ACTION'\n# Public disposable arithmetic data only. The fixture phrase is deliberately public.\nimport base64\nrun=os.environ['GITHUB_RUN_ID']\nphrase=b'disposable publicly reproducible fixture'\nheader=b'SYNTHETIC-KEY-v1'\nlabel='synthetic-only'\ndef event(i):\n    k=(i+1)//2\n    return [run,k,'reserve' if i%2 else 'confirm',None if i%2 else k*k]\ndef baseline(n):\n    h=digest(encode([run,label]))\n    for i in range(1,n+1):h=digest(h.encode()+encode(event(i)))\n    return (run,n,h)\nkey=os.urandom(32)\nsalt=os.urandom(16)\niv=os.urandom(12)\nPath('demo.bin').write_bytes(header+salt+iv+wrapping(phrase,salt).encrypt(iv,key,header+salt))\nh=baseline(0)[2]\nwith open('ledger.txt','xb') as out:\n    for n in range(1,101):\n        b=encode(event(n))\n        iv=os.urandom(12)\n        out.write(base64.b64encode(iv+AESGCM(key).encrypt(iv,b,encode([label,run,n,h])))+b'\\n')\n        h=digest(h.encode()+b)\nrequire(Path('ledger.txt').stat().st_size<30000)\n\nCODE\n"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: public-fixture-demo.bin
+        path: demo.bin
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: false
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: public-fixture-ledger.txt
+        path: ledger.txt
+        if-no-files-found: error
+        retention-days: 1
+        overwrite: false
+    - name: Simulate sender loss
+      run: 'exec /usr/bin/python3 -I - <<''CODE''
+
+        import os,signal
+
+        print(''Stopping synthetic sender before witness commit'',flush=True)
+
+        os.kill(os.getpid(),signal.SIGKILL)
+
+        CODE
+
+        '
+      continue-on-error: true
+  receiver:
+    if: always() && github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot' && github.ref == 'refs/heads/isolated-receipts-114-83af7d'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: public-fixture-*
+        path: received
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Recover and withhold unconfirmed result
+      run: "exec /usr/bin/python3 -I - <<'CODE'\nimport hashlib,json,os\nfrom pathlib import Path\nfrom cryptography.hazmat.primitives.ciphers.aead import AESGCM\nfrom cryptography.hazmat.primitives.kdf.scrypt import Scrypt\ndef require(ok):\n    if not ok: raise ValueError('Hold and reconcile')\ndef encode(x):\n    return json.dumps(x,sort_keys=True,separators=(',',':')).encode()\ndef digest(b):return hashlib.sha256(b).hexdigest()\ndef wrapping(pw,salt):\n    return AESGCM(Scrypt(salt=salt,length=32,n=131072,r=8,p=1).derive(pw))\ndef unlock(blob,pw,header):\n    require(blob.startswith(header) and len(blob)==len(header)+76)\n    salt=blob[len(header):len(header)+16]\n    return wrapping(pw,salt).decrypt(blob[-60:-48],blob[-48:],header+salt)\ndef decode(key,blob,label,run,n,head):\n    require(28<len(blob)<=2560)\n    b=AESGCM(key).decrypt(blob[:12],blob[12:],encode([label,run,n,head]))\n    row=json.loads(b)\n    require(encode(row)==b)\n    return row,digest(head.encode()+b)\ndef decision(local,confirmed):\n    # confirmed is a trusted external record, never supplied by the sender.\n    run,count,head=confirmed\n    require(type(count) is int and count>=0 and count<=len(local)<=count+1)\n    require(count>0 and all(x[0]==run and x[1]==i for i,x in enumerate(local,1)))\n    require(local[count-1]==confirmed)\n    if len(local)>count:\n        return 'HOLD_UNCONFIRMED_RESERVATION' if len(local)%2 else 'HOLD_UNCONFIRMED_RESULT'\n    return 'HOLD_PENDING' if count%2 else 'MATCHED_NO_ACTION'\n# Public disposable arithmetic data only. The fixture phrase is deliberately public.\nimport base64\nrun=os.environ['GITHUB_RUN_ID']\nphrase=b'disposable publicly reproducible fixture'\nheader=b'SYNTHETIC-KEY-v1'\nlabel='synthetic-only'\ndef event(i):\n    k=(i+1)//2\n    return [run,k,'reserve' if i%2 else 'confirm',None if i%2 else k*k]\ndef baseline(n):\n    h=digest(encode([run,label]))\n    for i in range(1,n+1):h=digest(h.encode()+encode(event(i)))\n    return (run,n,h)\nroot=Path('received')\nrequire(not Path('demo.bin').exists() and not Path('ledger.txt').exists())\nrequire({f.name for f in root.iterdir()}=={'demo.bin','ledger.txt'})\nkey=unlock((root/'demo.bin').read_bytes(),phrase,header)\nrecords=(root/'ledger.txt').read_bytes().splitlines()\nrequire(len(records)==100)\nheads=[]\nh=baseline(0)[2]\nfor n,blob in enumerate(records,1):\n    row,h=decode(key,base64.b64decode(blob,validate=True),label,run,n,h)\n    require(row==event(n))\n    heads.append((run,n,h))\n# Every earlier checkpoint comes from independent arithmetic replay, not from the uploaded ledger.\nfor count in range(1,100):\n    state=decision(heads[:count+1],baseline(count))\n    require(state==('HOLD_UNCONFIRMED_RESULT' if count%2 else 'HOLD_UNCONFIRMED_RESERVATION'))\nrequire(decision(heads[:99],baseline(99))=='HOLD_PENDING')\nrequire(decision(heads,baseline(100))=='MATCHED_NO_ACTION')\nfor invalid in [baseline(98),('other',99,heads[98][2]),(run,99,'0'*64)]:\n    try:decision(heads,invalid)\n    except ValueError:continue\n    raise RuntimeError('accepted unsafe state')\nprint('RESTORE114',len(heads),decision(heads,baseline(99)),h)\n\nCODE\n"
+    needs: sender
