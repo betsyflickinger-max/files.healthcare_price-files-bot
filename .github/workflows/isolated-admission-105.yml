@@ -1,0 +1,165 @@
+name: Checkpoint admission 105
+on:
+  push:
+    branches: [isolated-admission-105-bc927a]
+permissions: {}
+jobs:
+  compete:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    strategy:
+      fail-fast: false
+      matrix:
+        slot: [reader, contender]
+    concurrency:
+      group: isolated-admission-105-bc927a
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Compete for isolated slot and verify durable limits
+        run: |
+          python3 - <<'PYTHON'
+          """Private synthetic request ledger. No network. Bootstrap exactly once per test."""
+          import os,sqlite3,tempfile,stat,contextlib,sys
+          from pathlib import Path
+          class Stop(Exception):pass
+          def need(x):
+           if not x:raise Stop('hold')
+          def identity(p):
+           st=p.lstat()
+           need(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==os.getuid())
+           return st.st_dev,st.st_ino
+          def init(p):
+           os.close(os.open(p,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600))
+           with contextlib.closing(sqlite3.connect(p)) as db:
+            db.executescript("""CREATE TABLE log(n INTEGER PRIMARY KEY, op TEXT, size INTEGER, ceiling INTEGER, done INTEGER);
+            CREATE TABLE phase(clean INTEGER); INSERT INTO phase VALUES (0);""")
+           return identity(p)
+          @contextlib.contextmanager
+          def change(p,pin):
+           need(identity(p)==pin)
+           with contextlib.closing(sqlite3.connect(p.resolve().as_uri()+'?mode=rw',uri=True,timeout=3,isolation_level=None)) as db:
+            db.execute('PRAGMA synchronous=FULL')
+            db.execute('BEGIN IMMEDIATE')
+            need(identity(p)==pin)
+            yield db
+            db.commit()
+          def reserve(p,pin,op,size=0,ceiling=16384):
+           cleanup=op in ('recheck','remove','final')
+           need(op in ('read','put') or cleanup)
+           need(type(size)==type(ceiling)==int and 0<=size<=16384 and 0<ceiling<=131072)
+           need((op=='put')==(size>0))
+           with change(p,pin) as db:
+            n,total,resp,pending=db.execute('select count(*),coalesce(sum(size),0),coalesce(sum(ceiling),0),count(*)-count(done) from log').fetchone()
+            need(not pending and (cleanup or db.execute('select clean from phase').fetchone()==(0,)))
+            need(n<(64 if cleanup else 48) and total+size<=65536 and resp+ceiling<=(2000000 if cleanup else 1475712))
+            if cleanup:db.execute('update phase set clean=1')
+            return db.execute('insert into log(op,size,ceiling) values (?,?,?)',(op,size,ceiling)).lastrowid
+          def ack(p,pin,n,count):
+           with change(p,pin) as db:
+            need(type(count)==int and count>=0)
+            need(db.execute('update log set done=? where n=? and done is null and ceiling>=?',(count,n,count)).rowcount==1)
+          def denied(fn):
+           try:fn()
+           except Stop:return
+           raise RuntimeError('limit failed')
+          def exercise(root):
+           p=root/'counter'
+           pin=init(p)
+           pid=os.fork()
+           if pid==0:
+            reserve(p,pin,'put',16384)
+            os._exit(73)
+           need(os.waitpid(pid,0)[1]==73*256)
+           denied(lambda:reserve(p,pin,'put',16384))
+           denied(lambda:ack(p,pin,1,16385))
+           # Fixture supplies independently reconciled completion. Never refund a reservation.
+           ack(p,pin,1,20)
+           denied(lambda:ack(p,pin,1,20))
+           for i in range(3):ack(p,pin,reserve(p,pin,'put',16384),1)
+           denied(lambda:reserve(p,pin,'put',1))
+           for i in range(44):ack(p,pin,reserve(p,pin,'read'),1)
+           denied(lambda:reserve(p,pin,'read'))
+           for i in range(16):ack(p,pin,reserve(p,pin,'recheck'),1)
+           denied(lambda:reserve(p,pin,'final'))
+           q=root/'responses'
+           key=init(q)
+           for op,value in [('read',1475712),('recheck',524288)]:
+            while value:
+             step=min(value,131072)
+             ack(q,key,reserve(q,key,op,ceiling=step),0)
+             value-=step
+            denied(lambda:reserve(q,key,op,ceiling=1))
+           print('Restart, ambiguity, 64 requests, 65536 stored bytes, 2000000 response bytes and cleanup reserve passed')
+          if __name__=='__main__':
+           with tempfile.TemporaryDirectory() as tmp:exercise(Path(tmp))
+
+          import time
+          time.sleep(10)
+          PYTHON
+      - name: Read private bucket metadata only
+        if: matrix.slot == 'reader'
+        env:
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+        run: |
+          python3 - <<'PYTHON'
+          """Read-only policy preflight. No object downloads or writes."""
+          import hashlib,json,base64,os,urllib.request,re
+          def need(ok):
+           if not ok:raise ValueError('hold')
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+           def redirect_request(self,*a):raise ValueError('redirect')
+          def inspect(key,secret,bucket,endpoint,independent=False):
+           calls=0
+           def read(url,token,data=None):
+            nonlocal calls
+            calls+=1
+            need(calls<=4)
+            req=urllib.request.Request(url,headers={'Authorization':token},data=None if data is None else json.dumps(data).encode())
+            with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as f:
+             need(f.status==200)
+             raw=f.read(125000)
+             need(len(raw)<125000)
+             return json.loads(raw)
+           basic=base64.b64encode((key+':'+secret).encode()).decode()
+           a=read('https://api.backblazeb2.com/b2api/v2/b2_authorize_account','Basic '+basic)
+           need(re.fullmatch(r'https://api[0-9a-z-]*\.backblazeb2\.com',a['apiUrl']))
+           if not independent:need(a['s3ApiUrl']==endpoint.rstrip('/'))
+           def call(name,**kw):
+            return read(a['apiUrl']+'/b2api/v2/'+name,a['authorizationToken'],kw)
+           allowed=a['allowed']
+           caps=set(allowed['capabilities'])
+           need({'listBuckets','listFiles','readFiles'}<=caps)
+           if not independent:need({'writeFiles','deleteFiles'}<=caps)
+           b,=call('b2_list_buckets',accountId=a['accountId'],bucketName=bucket)['buckets']
+           need(b['accountId']==a['accountId'] and b['bucketName']==bucket and b['bucketType']=='allPrivate')
+           need(allowed.get('bucketId') in (None,b['bucketId']) and allowed.get('bucketName') in (None,bucket))
+           fingerprint=hashlib.sha256('/'.join([a['accountId'],b['bucketId'],bucket]).encode()).hexdigest()
+           need(fingerprint=='cff1f6dd060186b94e82e34ffb0791c246507027b2458e151040b0fcc7e1d5da' and b['revision']==5)
+           lock=b['fileLockConfiguration']
+           visible=lock['isClientAuthorizedToRead']
+           if visible is True:need(lock['value']['defaultRetention']['mode'] is None)
+           else:need(not independent and visible is False and lock['value'] is None)
+           rep=b['replicationConfiguration']
+           need(rep['isClientAuthorizedToRead'] is True and not (rep['value'] or {}).get('asReplicationSource'))
+           for prefix in ('private/procedure-batches/','private/procedure-inputs/'):
+            need(prefix.startswith(allowed.get('namePrefix') or ''))
+            need(not any(prefix.startswith(r['fileNamePrefix']) or r['fileNamePrefix'].startswith(prefix) for r in b['lifecycleRules']))
+            page=call('b2_list_file_versions',bucketId=b['bucketId'],prefix=prefix,maxFileCount=1)
+            need(page['files']==[] and page['nextFileName'] is None and page['nextFileId'] is None)
+           return dict(requests=calls,private=True,revision=5,retention_visible=visible,empty=True,writer_advertised={'writeFiles','deleteFiles'}<=caps)
+          def hosted():
+           try:
+            e=os.environ
+            print('Policy verified',inspect(*(e[k].strip() for k in ('B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY','B2_BUCKET','STORAGE_ENDPOINT'))))
+           except Exception as exc:
+            print('Hold',type(exc).__name__)
+            raise SystemExit(1) from None
+
+          import time
+          need(time.time() < 1797996272)
+          hosted()
+          PYTHON
