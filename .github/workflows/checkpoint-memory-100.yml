@@ -1,0 +1,260 @@
+name: Isolated checkpoint and memory verification
+on:
+  push:
+    branches: [checkpoint-memory-100-7d83]
+permissions: {}
+concurrency:
+  group: checkpoint-memory-100-7d83
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install boto3==1.35.36
+      - name: Verify private synthetic checkpoint and cleanup
+        env:
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+        run: |
+          python - <<'PYTHON'
+          """Single private test object. Require positive evidence before every operation."""
+          import base64
+          import hashlib
+          import json
+          import os
+          import secrets
+          import urllib.request
+
+
+          def require(ok):
+              if not ok:
+                  raise ValueError('Precondition failed. Review before any further action.')
+
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+
+          def eligibility(allowed, bucket, policy, prefix):
+              require(bucket['bucketName'] == policy and bucket['bucketType'] == 'allPrivate')
+              require(allowed.get('bucketName') in (None, policy))
+              require(prefix.startswith(allowed.get('namePrefix') or ''))
+              require({'readFiles','writeFiles','listFiles','deleteFiles'} <= set(allowed['capabilities']))
+              lock = bucket['fileLockConfiguration']
+              # Independent read-only preflight pinned this exact bucket configuration.
+              require(bucket['revision']==5)
+              identity = '/'.join([bucket['accountId'],bucket['bucketId'],policy])
+              require(digest(identity.encode())=='cff1f6dd060186b94e82e34ffb0791c246507027b2458e151040b0fcc7e1d5da')
+              if lock['isClientAuthorizedToRead']:
+                  require(lock['value']['defaultRetention']['mode'] is None)
+              else:
+                  require(lock['isClientAuthorizedToRead'] is False and lock['value'] is None)
+              require(not any(prefix.startswith(r['fileNamePrefix']) or r['fileNamePrefix'].startswith(prefix)
+                              for r in bucket['lifecycleRules']))
+              replication = bucket.get('replicationConfiguration') or {}
+              require(replication.get('isClientAuthorizedToRead') is True)
+              require(not (replication.get('value') or {}).get('asReplicationSource'))
+
+
+          from hashlib import sha256
+          from secrets import token_hex
+          def test_storage(client,bucket,check):
+              # Approved synthetic scope would need to cover two writes if a condition is ignored.
+              root='private/procedure-batches/probe-'+token_hex(16)+'/'
+              key=root+'sample.json.gz'
+              import gzip
+              raw=gzip.compress(b'["'+token_hex(32).encode()+b'"]',mtime=0)
+              meta={'sha256':sha256(raw).hexdigest()}
+              args=dict(Bucket=bucket,Key=key)
+              def versions():
+                  page=client.list_object_versions(Bucket=bucket,Prefix=root,MaxKeys=3)
+                  require(page['IsTruncated'] is False and not page.get('DeleteMarkers'))
+                  rows=page.get('Versions',[])
+                  require(len(rows)<=2)
+                  owned=[]
+                  for row in rows:
+                      vid=row['VersionId']
+                      require(row['Key']==key and vid and vid!='null' and vid not in owned and row['Size']==len(raw))
+                      obj=client.get_object(**args,VersionId=vid)
+                      require(obj['VersionId']==vid and obj['Metadata']==meta and obj['Body'].read(len(raw)+1)==raw)
+                      owned.append(vid)
+                  return owned
+              def put():
+                  require(check() is True)
+                  return client.put_object(**args,Body=raw,Metadata=meta,IfNoneMatch='*')
+              require(check() is True and not versions() and len(raw)*2<=64000)
+              try:
+                  vid=put()['VersionId']
+                  require(versions()==[vid])
+                  h=client.head_object(**args)
+                  require(h['VersionId']==vid and h['ContentLength']==len(raw) and h['Metadata']==meta)
+                  print("Verified initial private read, metadata and version")
+                  try:put()
+                  except Exception as exc:
+                      e=getattr(exc,'response',{})
+                      require(e.get('ResponseMetadata',{}).get('HTTPStatusCode')==412 and e.get('Error',{}).get('Code')=='PreconditionFailed')
+                      print("Duplicate rejected with precondition failure")
+                  else:
+                      print("Duplicate accepted. Keep activation off")
+                      raise ValueError('Provider ignored conditional creation')
+                  require(versions()==[vid])
+              finally:
+                  owned=versions()
+                  for i in owned:
+                      require(check() is True)
+                      client.delete_object(**args,VersionId=i)
+                  require(not versions())
+                  print("Verified empty probe prefix after cleanup, owned versions",len(owned))
+
+
+          def main():
+              import boto3
+              from botocore.config import Config
+              e=os.environ
+              prefix='private/procedure-batches/'
+              key,secret,bucket=(e[k].strip() for k in ('B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY','B2_BUCKET'))
+              auth=base64.b64encode((key+':'+secret).encode()).decode()
+              def read(url,token,data=None):
+                  req=urllib.request.Request(url,data=data,headers={'Authorization':token})
+                  with urllib.request.urlopen(req,timeout=15) as f:
+                      return json.load(f)
+              print('Checking publisher storage authorization')
+              a=read('https://api.backblazeb2.com/b2api/v2/b2_authorize_account','Basic '+auth)
+              print('Capability checks', {k:k in a['allowed']['capabilities'] for k in ('listBuckets','listFiles','readFiles','writeFiles','deleteFiles','readBucketRetentions','readBucketReplications')})
+              require(a['s3ApiUrl']==e['STORAGE_ENDPOINT'].rstrip('/') and a['s3ApiUrl'].startswith('https://s3.') and a['s3ApiUrl'].endswith('.backblazeb2.com'))
+              data=json.dumps(dict(accountId=a['accountId'],bucketName=bucket)).encode()
+              result=read(a['apiUrl']+'/b2api/v2/b2_list_buckets',a['authorizationToken'],data)
+              require(len(result['buckets'])==1)
+              print('Checking privacy, retention and replication before writing')
+              eligibility(a['allowed'],result['buckets'][0],bucket,prefix)
+              print('Matched independently verified configuration')
+              s=boto3.client('s3',endpoint_url=a['s3ApiUrl'],region_name=a['s3ApiUrl'].split('.')[1],
+                             aws_access_key_id=key,aws_secret_access_key=secret,
+                             config=Config(retries={'total_max_attempts':1},connect_timeout=8,read_timeout=15))
+              import time
+              require(-30<=time.time()-1797990144<=600)
+              require({'listBuckets','readBucketReplications'}<=set(a['allowed']['capabilities']))
+              for path in (prefix,'private/procedure-inputs/'):
+                  page=s.list_object_versions(Bucket=bucket,Prefix=path,MaxKeys=3)
+                  require(page['IsTruncated'] is False and not page.get("Versions") and not page.get("DeleteMarkers"))
+              def check():
+                  current=read(a['apiUrl']+'/b2api/v2/b2_list_buckets',a['authorizationToken'],data)
+                  require(len(current['buckets'])==1)
+                  eligibility(a['allowed'],current['buckets'][0],bucket,prefix)
+                  return True
+              test_storage(s,bucket,check)
+
+
+          if __name__=='__main__':
+              try:
+                  main()
+              except Exception as err:
+                  print('Stopped',type(err).__name__)
+                  raise SystemExit(1) from None
+          PYTHON
+
+  memory:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 32052bdb65f366ef09ba5f1fe78d3bacc12e622c
+          persist-credentials: false
+          sparse-checkout: site
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ijson==3.3.0
+      - name: Compare serial synthetic summaries
+        shell: bash
+        run: |
+          set -eu
+          grep MemTotal /proc/meminfo
+          cat /sys/fs/cgroup/memory.max || true
+          cat > "$RUNNER_TEMP/measure.py" <<'PYTHON'
+          """Synthetic insurer stress, no production payloads. Run in a fresh process."""
+          import resource,sys,json,csv,base64,gzip,time,hashlib,os
+          from pathlib import Path as P
+          sys.path.insert(0,'site')
+          import procedure_pages as pp
+          import procedure_batches as pb
+          """Synthetic memory rehearsal. Visit one provider at a time for medians and selection."""
+          import base64,gzip,io,ijson
+          class Providers:
+              def __init__(self,raw):
+                  self.data=base64.b64decode(raw.strip(),validate=True)
+                  self.skip=set()
+                  self.count=0
+                  self.n_away=0
+              def filter(self,pst,st):
+                  self.pst=pst or {}
+                  self.st=st
+              def items(self):
+                  seen=set()
+                  total=away=0
+                  stream=io.BytesIO(self.data)
+                  if self.data.startswith(b'\x1f\x8b'):
+                      stream=gzip.GzipFile(fileobj=stream)
+                  with stream:
+                      for fi,rs in ijson.kvitems(stream,'f',use_float=True):
+                          if fi in seen:raise ValueError('duplicate provider')
+                          seen.add(fi)
+                          total+=len(rs)
+                          if self.st and self.pst.get(int(fi),self.st)!=self.st:
+                              away+=1
+                              continue
+                          yield fi,rs
+                  if not seen:raise ValueError('missing provider data')
+                  self.count=total
+                  self.n_away=away
+
+          assert __debug__
+          mode=sys.argv[1]
+          n=int(sys.argv[2])
+          fan=8
+          pp.TODAY=pp.dt.date(2026,12,23)
+          src=P(pp.__file__).read_bytes()
+          assert hashlib.sha256(src).hexdigest()=='f0b6dc8c0d5383d223b202761a8cf5bd888a6a25191435edb4ed6923f2f210d7'
+          if mode=='stream':
+           lines=src.decode().splitlines(True)
+           for i,j,digest,replacement in reversed([(594, 594, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', "    streaming = hasattr(f,'filter')\n"), (595, 596, '58ff2c1b33195b89366d85cb4658417ae05ec0f8c3e778dcf7602c5afe4d9e8d', '    if streaming:\n        f.filter(pst,st)\n    elif st and pst:\n'), (597, 597, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '        n_away = len(away)\n'), (598, 600, 'b243bb31c01f47b709d16b2126121d953aa880baf2ed6fb4ca0f39dd72d38936', '            f = {fi:rs for fi,rs in f.items() if fi not in away}\n'), (603, 603, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '    import functools\n    @functools.lru_cache(maxsize=64)\n'), (612, 613, '4396370dbc2506e20d276cad8bc66df4b41657689a05b1e4ac66f2f9807f7cbe', '        x = fac(fi).copy()\n'), (654, 656, '771857e66cdd70f68e82df3a8747e25d33110adc2bcc3a58b3b99abe6c1a7ea3', '    samples=[[],[]]\n    for fi_,rs in f.items():\n        for r in rs:\n            k=1 if r[1] or anes else 0\n            if not r[2] and not r[4]&6 and r[3]>0 and (k or fits(fi_)):\n                samples[k].append(r[3])\n    meds={k:_med(v) for k,v in enumerate(samples)}\n    del samples\n    if streaming:n_away=f.n_away\n'), (847, 847, 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', '    n_pct, n_flag, n_high = len(pct[kind]), len(flagged[kind]), len(high[kind])\n    del per,pct,flagged,high,high_e\n'), (886, 887, '37424f12d1d8b670a5367c83bd7ce702b979235c397aa59f90a1ca17605834c7', "        'n_pct': n_pct, 'n_flag': n_flag, 'n_high': n_high, 'n_other_kind': len(other_kind) if kind == 'fac' else 0,\n")]):
+            assert hashlib.sha256(''.join(lines[i:j]).encode()).hexdigest()==digest
+            lines[i:j]=[replacement]
+           exec(compile(''.join(lines),'candidate','exec'),pp.__dict__)
+          else:assert mode=='normal'
+          code='99204'
+          D=dict(codes={code:dict(name='Synthetic visit',cat='Office visits',type='CPT')},fac=[[f'Test {i}',f'City {i%51}','P'] for i in range(n)],nets=['Insurer|Plan '+str(i) for i in range(8)],dates=['2026-12-01'],urls=['https://example.invalid'])
+          raw=bytearray()
+          with gzip.GzipFile(fileobj=__import__('io').BytesIO(),mode='wb',compresslevel=1,mtime=0) as f:
+           buf=f.fileobj
+           f.write(b'{"f":{')
+           for i in range(n):
+            f.write((b',' if i else b'')+b'"'+str(i).encode()+b'":'+pb.encode([[j,1,0,100+((i*17+j*13)%321),0,0,0] for j in range(fan)]))
+           f.write(b'}}')
+          payload=base64.b64encode(buf.getvalue())
+          start=time.monotonic()
+          t={'f':Providers(payload)} if mode=='stream' else pp.decode(payload.decode())
+          v=pp.summarize(D,code,t,None)
+          assert v['providers']==n and v['lines']==n*fan
+          result=gzip.compress(pb.encode(['fixture','example',{code:v}]),mtime=0)
+          assert json.loads(gzip.decompress(result))[2][code]['lines']==n*fan
+          print("BENCH",mode,n,fan,n*fan,len(payload),resource.getrusage(0).ru_maxrss*(1024 if sys.platform=="linux" else 1),round(time.monotonic()-start,2),hashlib.sha256(pb.encode(v)).hexdigest())
+
+          PYTHON
+          for n in 125000 175000 200000; do
+            python "$RUNNER_TEMP/measure.py" normal "$n" | tee sample-a.log
+            python "$RUNNER_TEMP/measure.py" stream "$n" | tee sample-b.log
+            test "$(awk '/^BENCH /{print $NF}' sample-a.log)" = "$(awk '/^BENCH /{print $NF}' sample-b.log)"
+          done
+          echo "All synthetic summary hashes matched"
