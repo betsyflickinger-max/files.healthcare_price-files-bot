@@ -1,0 +1,47 @@
+name: Synthetic gateway 116
+'on':
+  push:
+    branches:
+    - isolated-gateway-116-351dcf
+concurrency:
+  group: isolated-gateway-116-351dcf
+  cancel-in-progress: false
+permissions: {}
+jobs:
+  clientA:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.ref == 'refs/heads/isolated-gateway-116-351dcf' && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+    - run: "exec /usr/bin/python3 -I - <<'CODE'\nimport hashlib,json,os\nx=[os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA'],os.environ['ACTOR'],'sum',12,19]\nwith open(os.environ['GITHUB_OUTPUT'],'a') as f:\n    print('proposal='+hashlib.sha256(json.dumps(x,separators=(',',':')).encode()).hexdigest(),file=f)\n\nCODE\n"
+      id: propose
+      env:
+        ACTOR: A
+    outputs:
+      proposal: ${{ steps.propose.outputs.proposal }}
+  clientB:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.ref == 'refs/heads/isolated-gateway-116-351dcf' && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+    - run: "exec /usr/bin/python3 -I - <<'CODE'\nimport hashlib,json,os\nx=[os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA'],os.environ['ACTOR'],'sum',12,19]\nwith open(os.environ['GITHUB_OUTPUT'],'a') as f:\n    print('proposal='+hashlib.sha256(json.dumps(x,separators=(',',':')).encode()).hexdigest(),file=f)\n\nCODE\n"
+      id: propose
+      env:
+        ACTOR: B
+    outputs:
+      proposal: ${{ steps.propose.outputs.proposal }}
+  gateway:
+    if: github.run_attempt == 1 && github.run_number == 1 && github.ref == 'refs/heads/isolated-gateway-116-351dcf' && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+    - run: "exec /usr/bin/python3 -I - <<'CODE'\nimport os,json,hashlib,sqlite3,concurrent.futures,threading\nfrom cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey\ndef encode(x):return json.dumps(x,separators=(',',':'),sort_keys=True).encode()\ndef require(v):\n    if not v:raise ValueError('hold')\ne=os.environ\ngrant=json.loads(e['PERMIT'])\nEd25519PublicKey.from_public_bytes(bytes.fromhex(e['PUB'])).verify(bytes.fromhex(e['SIG']),encode(grant))\nrun=e['GITHUB_RUN_ID']\nrequire(grant==[e['GITHUB_REPOSITORY'],e['GITHUB_REF'],e['GITHUB_JOB'],e['GITHUB_RUN_NUMBER'],e['GITHUB_RUN_ATTEMPT'],'sum',12,19])\nrequire(e['GITHUB_JOB']=='gateway' and run.isdecimal() and e['GITHUB_RUN_ATTEMPT']=='1' and e['GITHUB_RUN_NUMBER']=='1')\ndef request(actor):\n    return hashlib.sha256(encode([run,e['GITHUB_SHA'],actor,'sum',12,19])).hexdigest()\nfor actor in ['A','B']:require(e['REQUEST_'+actor]==request(actor))\ndb='synthetic.sqlite'\nwith sqlite3.connect(db) as c:\n    c.execute('CREATE TABLE decisions(slot TEXT PRIMARY KEY, owner TEXT, result INTEGER)')\ndef admit(actor,task,proposal,sync=None):\n    if task!=run or actor not in ['A','B'] or request(actor)!=proposal:return 'reject'\n    if sync:sync.wait(timeout=10)\n    c=sqlite3.connect(db,timeout=5)\n    try:\n        with c:\n            added=c.execute('INSERT OR IGNORE INTO decisions VALUES(?,?,NULL)',('one',actor)).rowcount\n        if added!=1:return 'duplicate'\n        with c:\n            # This is the sole arithmetic side effect. A pending row is never retried.\n            require(c.execute('UPDATE decisions SET result=? WHERE slot=? AND owner=? AND result IS NULL',(grant[-2]+grant[-1],'one',actor)).rowcount==1)\n        return 'committed'\n    finally:c.close()\nrequire(admit('A','wrong',request('A'))=='reject')\nrequire(admit('B',run,request('A'))=='reject')\nbarrier=threading.Barrier(2)\nwith concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:\n    jobs=[pool.submit(admit,a,run,request(a),barrier) for a in ['A','B']]\n    require(sorted(f.result() for f in jobs)==['committed','duplicate'])\nfor a in ['A','B']:require(admit(a,run,request(a))=='duplicate')\nwith sqlite3.connect(db) as c:\n    row,=c.execute('SELECT * FROM decisions')\n    require(row[2]==31 and row[1] in ['A','B'])\nprint('GATE116',row[1],hashlib.sha256(encode([grant,run,e['GITHUB_SHA'],row])).hexdigest())\n\nCODE\n"
+    needs:
+    - clientA
+    - clientB
+    env:
+      PERMIT: '["betsyflickinger-max/files.healthcare_price-files-bot","refs/heads/isolated-gateway-116-351dcf","gateway","1","1","sum",12,19]'
+      PUB: e78e305ebe947a506b500d0e019e44ff46dda9508e3263cd50cc2938176bb5d0
+      SIG: f207a302847a47cd3bd2c6438fbaf3e3f40ffd20a102d00d5ddedc51ecfa5552b2d5b38d8596e459d31d8a7454c30926742e0b59a000e511ae1f39f7ac60ed06
+      REQUEST_A: ${{ needs.clientA.outputs.proposal }}
+      REQUEST_B: ${{ needs.clientB.outputs.proposal }}
