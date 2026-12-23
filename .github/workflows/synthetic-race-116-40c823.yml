@@ -1,0 +1,66 @@
+name: Synthetic race 116
+'on':
+  push:
+    branches:
+    - isolated-race-116-40c823
+permissions: {}
+concurrency:
+  group: isolated-race-116-40c823
+  cancel-in-progress: false
+jobs:
+  contend:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.ref == 'refs/heads/isolated-race-116-40c823' && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        actor:
+        - A
+        - B
+    env:
+      ACTOR: ${{ matrix.actor }}
+    steps:
+    - name: Prepare disposable proposal
+      run: "python3 -I - <<'PY'\nimport os,json,time\nactor=os.environ['ACTOR']\nassert actor in ['A','B']\nwith open('claim.json','x') as f:\n    json.dump([os.environ['GITHUB_RUN_ID'],actor],f)\nprint('Attempting shared slot',actor,flush=True)\n\nPY\n"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: slot116
+        path: claim.json
+        if-no-files-found: error
+        overwrite: false
+        retention-days: 1
+      id: claim
+      continue-on-error: true
+    - name: Record decision without retry
+      run: "python3 -I - <<'PY'\nimport json,os\nactor=os.environ['ACTOR']\noutcome=os.environ['RESULT']\nartifact=os.environ['ARTIFACT']\nassert outcome in ('success','failure')\nif outcome=='success':\n    assert artifact.isdecimal() and int(artifact)>0\nelse:\n    assert not artifact\nwith open(actor+'.json','x') as f:\n    json.dump([os.environ['GITHUB_RUN_ID'],actor,outcome,artifact],f)\nprint('RACE116',actor,outcome,artifact)\n\nPY\n"
+      env:
+        RESULT: ${{ steps.claim.outcome }}
+        ARTIFACT: ${{ steps.claim.outputs.artifact-id }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: report116-${{ matrix.actor }}
+        path: ${{ matrix.actor }}.json
+        if-no-files-found: error
+        overwrite: false
+        retention-days: 1
+  verify:
+    if: always() && needs.contend.result == 'success' && github.run_number == 1 && github.run_attempt == 1 && github.ref == 'refs/heads/isolated-race-116-40c823' && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    needs: contend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        path: evidence
+        merge-multiple: true
+        digest-mismatch: error
+    - name: Require one claim and two decisions
+      run: "python3 -I - <<'PY'\nimport os,json,pathlib,hashlib\np=pathlib.Path('evidence')\nr=os.environ['GITHUB_RUN_ID']\nassert sorted(f.name for f in p.iterdir())==['A.json','B.json','claim.json']\nclaim=json.loads((p/'claim.json').read_bytes())\nassert claim in ([r,'A'],[r,'B'])\nrecords=[]\nfor actor in ['A','B']:\n    x=json.loads((p/(actor+'.json')).read_bytes())\n    assert x[:2]==[r,actor] and len(x)==4\n    if actor==claim[1]:\n        assert x[2]=='success' and x[3].isdecimal() and int(x[3])>0\n    else:\n        assert x[2:] == ['failure','']\n    records.append(x)\n# The contenders never execute an operation. Only the verifier can commit this toy result.\ndef commit():\n    data=json.dumps([claim,records,17*19],separators=(',',':'))\n    with open('result.json','x') as f:f.write(data)\n    return hashlib.sha256(data.encode()).hexdigest()\ndigest=commit()\ntry:commit()\nexcept FileExistsError:pass\nelse:raise AssertionError('duplicate accepted')\nprint('VERIFIED116',claim[1],digest)\n\nPY\n"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: result116
+        path: result.json
+        if-no-files-found: error
+        overwrite: false
+        retention-days: 1
