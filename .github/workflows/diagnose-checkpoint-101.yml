@@ -1,0 +1,208 @@
+name: Diagnose private checkpoint transport
+on:
+  push:
+    branches: [isolated-checkpoint-101-f34e]
+permissions: {}
+concurrency:
+  group: isolated-checkpoint-101-f34e
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.run_number == 1 && github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install boto3==1.35.36
+      - name: Verify private synthetic checkpoint and cleanup
+        env:
+          B2_ACCESS_KEY_ID: ${{ secrets.B2_ACCESS_KEY_ID }}
+          B2_SECRET_ACCESS_KEY: ${{ secrets.B2_SECRET_ACCESS_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          STORAGE_ENDPOINT: ${{ vars.STORAGE_ENDPOINT }}
+        run: |
+          python - <<'PYTHON'
+          """Single private test object. Require positive evidence before every operation."""
+          import base64
+          import hashlib
+          import json
+          import os
+          import secrets
+          import urllib.request
+
+
+          def require(ok):
+              if not ok:
+                  raise ValueError('Precondition failed. Review before any further action.')
+
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+
+          def eligibility(allowed, bucket, policy, prefix):
+              require(bucket['bucketName'] == policy and bucket['bucketType'] == 'allPrivate')
+              require(allowed.get('bucketName') in (None, policy))
+              require(prefix.startswith(allowed.get('namePrefix') or ''))
+              require({'readFiles','writeFiles','listFiles','deleteFiles'} <= set(allowed['capabilities']))
+              lock = bucket['fileLockConfiguration']
+              # Independent read-only preflight pinned this exact bucket configuration.
+              require(bucket['revision']==5)
+              identity = '/'.join([bucket['accountId'],bucket['bucketId'],policy])
+              require(digest(identity.encode())=='cff1f6dd060186b94e82e34ffb0791c246507027b2458e151040b0fcc7e1d5da')
+              if lock['isClientAuthorizedToRead']:
+                  require(lock['value']['defaultRetention']['mode'] is None)
+              else:
+                  require(lock['isClientAuthorizedToRead'] is False and lock['value'] is None)
+              require(not any(prefix.startswith(r['fileNamePrefix']) or r['fileNamePrefix'].startswith(prefix)
+                              for r in bucket['lifecycleRules']))
+              replication = bucket.get('replicationConfiguration') or {}
+              require(replication.get('isClientAuthorizedToRead') is True)
+              require(not (replication.get('value') or {}).get('asReplicationSource'))
+
+
+          from hashlib import sha256
+          from secrets import token_hex
+          def test_storage(client,bucket,check):
+              # Approved synthetic scope would need to cover two writes if a condition is ignored.
+              root='private/procedure-batches/probe-'+token_hex(16)+'/'
+              key=root+'sample.json.gz'
+              import gzip
+              raw=gzip.compress(b'["'+token_hex(32).encode()+b'"]',mtime=0)
+              meta={'sha256':sha256(raw).hexdigest()}
+              args=dict(Bucket=bucket,Key=key)
+              def versions():
+                  page=client.list_object_versions(Bucket=bucket,Prefix=root,MaxKeys=3)
+                  require(page['IsTruncated'] is False and not page.get('DeleteMarkers'))
+                  rows=page.get('Versions',[])
+                  require(len(rows)<=2)
+                  owned=[]
+                  for row in rows:
+                      vid=row['VersionId']
+                      require(row['Key']==key and vid and vid!='null' and vid not in owned and row['Size']==len(raw))
+                      obj=client.get_object(**args,VersionId=vid)
+                      require(obj['VersionId']==vid and obj['Metadata']==meta and obj['Body'].read(len(raw)+1)==raw)
+                      owned.append(vid)
+                  return owned
+              def put():
+                  require(check() is True)
+                  return client.put_object(**args,Body=raw,Metadata=meta,IfNoneMatch='*')
+              require(check() is True and not versions() and len(raw)*2<=64000)
+              try:
+                  vid=put()['VersionId']
+                  require(versions()==[vid])
+                  h=client.head_object(**args)
+                  require(h['VersionId']==vid and h['ContentLength']==len(raw) and h['Metadata']==meta)
+                  print("Verified initial private read, metadata and version")
+                  try:put()
+                  except Exception as exc:
+                      e=getattr(exc,'response',{})
+                      require(e.get('ResponseMetadata',{}).get('HTTPStatusCode')==412 and e.get('Error',{}).get('Code')=='PreconditionFailed')
+                      print("Duplicate rejected with precondition failure")
+                  else:
+                      print("Duplicate accepted. Keep activation off")
+                      raise ValueError('Provider ignored conditional creation')
+                  require(versions()==[vid])
+              finally:
+                  owned=versions()
+                  for i in owned:
+                      require(check() is True)
+                      client.delete_object(**args,VersionId=i)
+                  require(not versions())
+                  print("Verified empty probe prefix after cleanup, owned versions",len(owned))
+
+
+          """Private diagnostic wrapper. Only emit predefined operations and error categories."""
+          from itertools import count
+          class Trace:
+              def __init__(self,output):
+                  self.output=output
+                  self.seq=count(1)
+              def call(self,stage,fn,*args,**kwargs):
+                  if stage not in ('policy','inventory','conditional_create','read_exact','head','delete_exact'):
+                      raise ValueError('unsupported operation')
+                  idx=next(self.seq)
+                  self.output(idx,stage,'started')
+                  try:
+                      result=fn(*args,**kwargs)
+                  except Exception as exc:
+                      kind=type(exc).__name__
+                      if kind not in ('TimeoutError','ConnectTimeoutError','ReadTimeoutError','EndpointConnectionError','ConnectionClosedError','ClientError'):
+                          kind='other'
+                      status=getattr(exc,'response',{}).get('ResponseMetadata',{}).get('HTTPStatusCode')
+                      self.output(idx,stage,kind,status if type(status) is int and 100<=status<=599 else None)
+                      raise
+                  self.output(idx,stage,'returned')
+                  return result
+          class Traced:
+              def __init__(self,client,trace):
+                  self.client,self.trace=client,trace
+              def __getattr__(self,name):
+                  operations=dict(list_object_versions='inventory',put_object='conditional_create',
+                                  get_object='read_exact',head_object='head',delete_object='delete_exact')
+                  if name not in operations:raise AttributeError(name)
+                  return lambda **kw:self.trace.call(operations[name],getattr(self.client,name),**kw)
+
+          def prepare(request, **kwargs):
+              # Small fixed-size requests. Avoid a separate HTTP continue handshake.
+              require(request.headers.get('If-None-Match') == '*')
+              if 'Expect' in request.headers: del request.headers['Expect']
+
+          def wire(request, **kwargs):
+              require(request.headers.get('If-None-Match') in ('*',b'*'))
+              require('Expect' not in request.headers and 0<int(request.headers['Content-Length'])<=32000)
+              print('Conditional fixed length upload prepared',flush=True)
+
+          def configure(client):
+              client.meta.events.register_last('before-sign.s3.PutObject',prepare)
+              client.meta.events.register_last('before-send.s3.PutObject',wire)
+
+          def main():
+              import boto3
+              from botocore.config import Config
+              e=os.environ
+              prefix='private/procedure-batches/'
+              key,secret,bucket=(e[k].strip() for k in ('B2_ACCESS_KEY_ID','B2_SECRET_ACCESS_KEY','B2_BUCKET'))
+              auth=base64.b64encode((key+':'+secret).encode()).decode()
+              def read(url,token,data=None):
+                  req=urllib.request.Request(url,data=data,headers={'Authorization':token})
+                  with urllib.request.urlopen(req,timeout=15) as f:
+                      return json.load(f)
+              print('Checking publisher storage authorization')
+              a=read('https://api.backblazeb2.com/b2api/v2/b2_authorize_account','Basic '+auth)
+              print('Capability checks', {k:k in a['allowed']['capabilities'] for k in ('listBuckets','listFiles','readFiles','writeFiles','deleteFiles','readBucketRetentions','readBucketReplications')})
+              require(a['s3ApiUrl']==e['STORAGE_ENDPOINT'].rstrip('/') and a['s3ApiUrl'].startswith('https://s3.') and a['s3ApiUrl'].endswith('.backblazeb2.com'))
+              data=json.dumps(dict(accountId=a['accountId'],bucketName=bucket)).encode()
+              result=read(a['apiUrl']+'/b2api/v2/b2_list_buckets',a['authorizationToken'],data)
+              require(len(result['buckets'])==1)
+              print('Checking privacy, retention and replication before writing')
+              eligibility(a['allowed'],result['buckets'][0],bucket,prefix)
+              print('Matched independently verified configuration')
+              s=boto3.client('s3',endpoint_url=a['s3ApiUrl'],region_name=a['s3ApiUrl'].split('.')[1],
+                             aws_access_key_id=key,aws_secret_access_key=secret,
+                             config=Config(retries={'total_max_attempts':1},connect_timeout=8,read_timeout=15))
+              import time
+              require(-30<=time.time()-1797991353<=600)
+              require({'listBuckets','readBucketReplications'}<=set(a['allowed']['capabilities']))
+              for path in (prefix,'private/procedure-inputs/'):
+                  page=s.list_object_versions(Bucket=bucket,Prefix=path,MaxKeys=3)
+                  require(page['IsTruncated'] is False and not page.get("Versions") and not page.get("DeleteMarkers"))
+              def check():
+                  current=read(a['apiUrl']+'/b2api/v2/b2_list_buckets',a['authorizationToken'],data)
+                  require(len(current['buckets'])==1)
+                  eligibility(a['allowed'],current['buckets'][0],bucket,prefix)
+                  return True
+              configure(s)
+              trace=Trace(lambda *args:print('STEP',*args,flush=True))
+              test_storage(Traced(s,trace),bucket,lambda:trace.call('policy',check))
+
+
+          if __name__=='__main__':
+              try:
+                  main()
+              except Exception as err:
+                  print('Stopped',type(err).__name__)
+                  raise SystemExit(1) from None
+          PYTHON
