@@ -5292,7 +5292,7 @@ ccn,name,city,state,type,index_domain,mrf_url,last_key,last_sha256,last_bytes,la
 454050,GLEN OAKS HOSPITAL,GREENVILLE,TX,Psychiatric,,https://uhsfilecdn.eskycity.net/bh/232357811_glen-oaks_standardcharges.csv,raw/hospitals/2026-10/TX/8925c59d3bd0_232357811_glen-oaks_standardcharges.csv.zst,8925c59d3bd068d41e4f6d3620e3e14b1af922e21a16c0c54dbc003a4a2e65ad,32262,2026-10-08/dfwfound,
 454060,LAUREL RIDGE TREATMENT CENTER,SAN ANTONIO,TX,Psychiatric,laurelridgetc.com,https://uhsfilecdn.eskycity.net/bh/432002326_laurel-ridge_standardcharges.csv,raw/hospitals/2026-10/TX/d94f69ad3d0a_432002326_laurel-ridge_standardcharges.csv.zst,d94f69ad3d0acd7ce73c7a7a05fe131b62f8d36f1d87c915a97fe86c8ea54c06,,2026-10-09/retry,
 454065,HICKORY TRAIL HOSPITAL,DESOTO,TX,Psychiatric,hickorytrail.com,https://uhsfilecdn.eskycity.net/bh/204976326_hickory-trail_standardcharges.csv,raw/hospitals/2026-10/TX/527cd10ee5cb_204976326_hickory-trail_standardcharges.csv.zst,527cd10ee5cb4b8d32fc116641b1f070ef7ef57501682050127d608951044e70,72438,2026-10-04/p2do,
-454076,HARRIS COUNTY PSYCHIATRIC CENTER,HOUSTON,TX,Psychiatric,,,,,,,
+454076,HARRIS COUNTY PSYCHIATRIC CENTER,HOUSTON,TX,Psychiatric,hcpc.uth.edu,,,,,,osm 2026-12-27
 454079,MEDICAL CITY MENTAL HEALTH AND WELLNESS CENTER,FORT WORTH,TX,Psychiatric,medicalcityhealthcare.com,https://www.hcadam.com/api/public/content/fd9b3784b9404a68b16f8b0f18b55b78?download=true,raw/hospitals/2026-10/TX/4e77593136d7_fd9b3784b9404a68b16f8b0f18b55b78.zst,4e77593136d7fef22c08633cf56396b43624a7e2ab8dc6807f3f9690ff83ebaf,4945944,2026-10-04/p2do,
 454084,AUSTIN STATE HOSPITAL,AUSTIN,TX,Psychiatric,,,,,,,
 454088,RIO GRANDE STATE CENTER,HARLINGEN,TX,Psychiatric,,,,,,,
