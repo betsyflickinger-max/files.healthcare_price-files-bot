@@ -1,5 +1,17 @@
 {
  "_new_rentals_enabled": false,
+ "_rental_budget": {
+   "effective_utc_month": "2027-01",
+   "total_limit_usd": 1000,
+   "lane_limits_usd": {
+     "dfw": 200,
+     "national_file_reads": 400,
+     "website_builds": 400
+   },
+   "release_authorized": false,
+   "commitment_ledger_verified": false,
+   "why": "January limits recorded from the existing approved split. No paid rentals are authorized by these amounts; verify lane commitments and independent admission enforcement before approving any release."
+ },
  "_dfw_reserve": {
   "usd": 200,
   "ok_at": "2026-12-09 11:30",
