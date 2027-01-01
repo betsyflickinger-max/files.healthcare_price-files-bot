@@ -58,8 +58,9 @@ jobs:
   # Site figures: Price Finder arbitration lines (every Texas metro page), provider lines, and the Surprise Bills page.
   # Same queue as every other site deploy, so two jobs never publish at once.
   site:
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     needs: idr
-    if: ${{ always() && (needs.idr.result == 'success' || needs.idr.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     concurrency:

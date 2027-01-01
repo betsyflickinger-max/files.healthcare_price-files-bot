@@ -42,7 +42,8 @@ env:
 
 jobs:
   rebake:
-    if: inputs.rebake_only
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -53,7 +54,8 @@ jobs:
       - run: python site/more_pages.py rebake w | tee -a "$GITHUB_STEP_SUMMARY"
 
   plan:
-    if: ${{ !inputs.rebake_only }}
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -78,6 +80,8 @@ jobs:
           EOF
 
   build:
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 340
@@ -95,8 +99,9 @@ jobs:
       - run: python site/site_files.py pull w && python site/more_pages.py build w --area "${{ matrix.area }}" --shard ${{ matrix.shard }} --of 4 | tee -a "$GITHUB_STEP_SUMMARY"
 
   index:
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

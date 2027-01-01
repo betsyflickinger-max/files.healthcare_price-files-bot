@@ -36,6 +36,8 @@ env:   # Dec 12, 2026 (Betsy OK): every storage call in every job waits and retr
 
 jobs:
   step:
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:

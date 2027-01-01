@@ -176,14 +176,18 @@ def _say(*a):
     print(*a, flush=True)   # Nov 30, 2026: unflushed lines never reached the job log when the step was cut off
 
 
-def publish(functions_dir, dry=False, log=_say):
+def publish(functions_dir, dry=False, log=_say, *, control_only=False):
     """Copy everything the Functions in functions_dir read. Raises on any failure (callers must not deploy)."""
     if not enabled():
         log("site_r2: the bot still uses R2 directly; nothing to copy")
         return {"skipped": True}
     t0 = time.time()
-    mark_moved(dry)
-    folders, files = refs(functions_dir)
+    if control_only:
+        # During the release hold, refresh private monitoring only.
+        folders, files = ["control/data/"], []
+    else:
+        mark_moved(dry)
+        folders, files = refs(functions_dir)
     (s, sb), (d, db) = src(), dst()
     # pointer files (e.g. site/every/CURRENT): copy the folder they name first, then the pointer
     pointers = {}
@@ -215,6 +219,8 @@ def publish(functions_dir, dry=False, log=_say):
             raise RuntimeError(f"the website reads {k}, but the bot's storage doesn't have it")
         if (not b or b[0] != a[0] or (a[1] > since and a[1] > b[1])):
             todo.append(k)
+    if control_only and (pointers or any(not k.startswith("control/data/") for k in todo)):
+        raise RuntimeError("Refusing non-control writes during the release hold")
     stats = {"folders": len(folders), "files_named": len(files), "to_copy": len(todo), "pointers": sorted(pointers),
              "src_files": sum(len(got[("src", p)]) for p in folders)}
     # Nov 30, 2026: every deploy and the half-hourly mirror sat in this copy for 45-60 minutes and printed nothing, so
@@ -276,21 +282,8 @@ def publish(functions_dir, dry=False, log=_say):
 
 
 def mirror(dry=False):
-    """publish() for the live deploy: the Functions inside site/deploy/current.tgz."""
-    if not enabled():
-        print("site_r2: the bot still uses R2 directly; nothing to copy")
-        return
-    s, b = src()
-    data = s.get_object(Bucket=b, Key="site/deploy/current.tgz")["Body"].read()
-    with tempfile.TemporaryDirectory() as tmp:
-        with tarfile.open(fileobj=io.BytesIO(data)) as t:
-            for m in t.getmembers():
-                n = m.name.lstrip("./")
-                if m.isfile() and "functions/" in n and n.endswith((".js", ".mjs", ".ts")) and ".." not in n:
-                    out = Path(tmp) / n
-                    out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_bytes(t.extractfile(m).read())
-        return publish(tmp, dry=dry)
+    """Keep the private Control Center current while public releases are held."""
+    return publish(None, dry=dry, control_only=True)
 
 
 if __name__ == "__main__":

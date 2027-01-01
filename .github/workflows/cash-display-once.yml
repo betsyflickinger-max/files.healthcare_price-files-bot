@@ -11,7 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.run_attempt == 1 && github.repository == 'betsyflickinger-max/files.healthcare_price-files-bot'
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:

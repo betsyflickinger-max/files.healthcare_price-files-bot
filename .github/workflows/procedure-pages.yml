@@ -65,6 +65,8 @@ jobs:
           print('batches='+json.dumps(jobs))
           PYTHON
   pages:
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     needs: plan
     strategy:
       max-parallel: 1

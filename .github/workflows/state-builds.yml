@@ -70,7 +70,6 @@ jobs:
       R2_SECRET_ACCESS_KEY: ${{ vars.STORAGE_ENDPOINT && secrets.B2_SECRET_ACCESS_KEY || secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ vars.STORAGE_ENDPOINT && secrets.B2_BUCKET || secrets.R2_BUCKET }}
       DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       SITE_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}   # Nov 9: the website's own files stay on R2 (bot/site_r2.py)
       SITE_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       SITE_R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -99,10 +98,11 @@ jobs:
           gh workflow run state-builds.yml --ref main
 
   pages:   # Oct 30, 2026: ONE job for every state's page (site/pages_loop.py): all scopes here plus the seven states (s7),
+    # Release hold. This job can change production outside independent QA and the shared release lock.
+    if: ${{ false }}
     # North Carolina and Connecticut, which had their own waiting jobs. GitHub keeps one waiting job per lock and each new
     # one cancelled the last, so per-scope jobs kept wiping each other out. Now every waiting job does the same work.
     needs: scopes
-    if: needs.scopes.outputs.go == 'true'
     concurrency:
       group: site-build-v2   # the website build's shared lock
       cancel-in-progress: false
