@@ -1,5 +1,5 @@
 {
- "_new_rentals_enabled": true,
+ "_new_rentals_enabled": false,
  "_dfw_reserve": {
   "usd": 200,
   "ok_at": "2026-12-09 11:30",
