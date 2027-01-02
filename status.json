@@ -1,0 +1,743 @@
+{
+ "generated_at": "2027-01-02T13:29:22+00:00",
+ "insurers_tx": {
+  "networks": 112,
+  "active": 65,
+  "status": {
+   "processed": 49,
+   "new": 4,
+   "failed": 6,
+   "running": 6
+  },
+  "not_done": [
+   {
+    "network": "Aetna Life Insurance Company (pl-1s7)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-vk)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-15T14:51:17Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "UnitedHealthcare Core",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare Core EPO",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare NEXUS ACO Open Access",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare Select Plus",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UMR UnitedHealthcare Choice Plus",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "United-HealthCare-Services--Inc- (Navigate-EPO_636)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:11:19Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   }
+  ]
+ },
+ "insurers_dfw": {
+  "networks": 112,
+  "active": 65,
+  "status": {
+   "processed": 48,
+   "new": 5,
+   "failed": 6,
+   "running": 6
+  },
+  "not_done": [
+   {
+    "network": "Aetna Choice POS II: 213 employers (pl-jp)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-1s7)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-2hl)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-41i)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Aetna Life Insurance Company (pl-vk)",
+    "status": "new",
+    "fails": "0",
+    "launched_at": "",
+    "detail": ""
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Limited Network Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Bronze",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Gold",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "Community Health Choice marketplace Premier Silver",
+    "status": "failed",
+    "fails": "3",
+    "launched_at": "2026-12-12T10:24:50Z",
+    "detail": "insurer's file is cut off: it ends partway through the price list (a problem with the insurer's file, not the reader) | "
+   },
+   {
+    "network": "UnitedHealthcare Core",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare Core EPO",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare NEXUS ACO Open Access",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UnitedHealthcare Select Plus",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "UMR UnitedHealthcare Choice Plus",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   },
+   {
+    "network": "United-HealthCare-Services--Inc- (Navigate-EPO_636)",
+    "status": "running",
+    "fails": "0",
+    "launched_at": "2027-01-02T13:07:52Z",
+    "detail": "in the machine queue, waiting for a free machine"
+   }
+  ]
+ },
+ "insurer_hold": false,
+ "insurer_scopes": {
+  "ar": {
+   "active": 21,
+   "processed": 12,
+   "status": {
+    "processed": 12,
+    "new": 3,
+    "running": 6
+   }
+  },
+  "az": {
+   "active": 30,
+   "processed": 27,
+   "status": {
+    "processed": 27,
+    "new": 3
+   }
+  },
+  "b1": {
+   "active": 627,
+   "processed": 609,
+   "status": {
+    "processed": 609,
+    "new": 18
+   }
+  },
+  "b4": {
+   "active": 551,
+   "processed": 375,
+   "status": {
+    "processed": 375,
+    "new": 3,
+    "running": 172,
+    "failed": 1
+   }
+  },
+  "c1": {
+   "active": 292,
+   "processed": 259,
+   "status": {
+    "processed": 259,
+    "new": 33
+   }
+  },
+  "c2": {
+   "active": 14468,
+   "processed": 392,
+   "status": {
+    "processed": 392,
+    "new": 10815,
+    "running": 3259,
+    "failed": 2
+   }
+  },
+  "c3": {
+   "active": 4046,
+   "processed": 3617,
+   "status": {
+    "processed": 3617,
+    "new": 52,
+    "running": 365,
+    "failed": 12
+   }
+  },
+  "ct": {
+   "active": 1062,
+   "processed": 1043,
+   "status": {
+    "processed": 1043,
+    "new": 16,
+    "running": 3
+   }
+  },
+  "il": {
+   "active": 28,
+   "processed": 24,
+   "status": {
+    "processed": 24,
+    "new": 4
+   }
+  },
+  "la": {
+   "active": 32,
+   "processed": 28,
+   "status": {
+    "processed": 28,
+    "new": 4
+   }
+  },
+  "n5": {
+   "active": 393,
+   "processed": 350,
+   "status": {
+    "processed": 350,
+    "running": 15,
+    "new": 19,
+    "failed": 9
+   }
+  },
+  "nc": {
+   "active": 86,
+   "processed": 73,
+   "status": {
+    "processed": 73,
+    "new": 3,
+    "running": 10
+   }
+  },
+  "nyhf": {
+   "active": 9262,
+   "processed": 9206,
+   "status": {
+    "processed": 9206,
+    "new": 56
+   }
+  },
+  "s7": {
+   "active": 491,
+   "processed": 330,
+   "status": {
+    "processed": 330,
+    "new": 5,
+    "running": 8,
+    "failed": 148
+   }
+  },
+  "skipil": {
+   "active": 20,
+   "processed": 20,
+   "status": {
+    "processed": 20
+   }
+  }
+ },
+ "hospitals": {
+  "listed": 6016,
+  "status": {
+   "unchanged": 5121,
+   "no price file found": 489,
+   "link broken": 326,
+   "not a price file": 70,
+   "changed - new version saved": 8,
+   "new - first version saved": 1,
+   "queued for a rented machine": 1
+  },
+  "total": 5948,
+  "have_file": 5084,
+  "as_of": "2027-01-02"
+ },
+ "code_names": {
+  "cpt_codes": 12220,
+  "named": 12125,
+  "left": 95
+ },
+ "tx_cities": {
+  "abilene": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "amarillo": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "austin": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "beaumont-port-arthur": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "brownsville-harlingen": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "college-station-bryan": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "corpus-christi": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "el-paso": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "houston": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "killeen-temple": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "longview": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "lubbock": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "mcallen": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "midland": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "odessa": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "rest": {
+   "run": "v2",
+   "done": 256,
+   "total": 256
+  },
+  "san-angelo": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "san-antonio": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "small-towns": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "texarkana": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "tyler": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "victoria": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "waco": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  },
+  "wichita-falls": {
+   "run": "v202612",
+   "done": 256,
+   "total": 256
+  }
+ },
+ "r2": {
+  "objects": 12310009,
+  "gb": 17060.7,
+  "est_usd_month": 255.76,
+  "largest": [],
+  "source": "Cloudflare storage analytics, 2027-01-02",
+  "counted_at": "2027-01-02 12:20 UTC"
+ },
+ "digitalocean": {
+  "month_to_date_usd": 174.91,
+  "credit_left_usd": 0.0,
+  "machines": [
+   {
+    "name": "upfront-fleet-32g-20270101-0000-10",
+    "usd_hour": 0.25,
+    "created": "2027-01-01T00:03:26Z"
+   },
+   {
+    "name": "upfront-fleet-32g-20270101-0000-11",
+    "usd_hour": 0.25,
+    "created": "2027-01-01T00:03:27Z"
+   }
+  ],
+  "usd_hour_now": 0.5,
+  "machine_limit": 100
+ },
+ "recent_runs": [
+  {
+   "name": "Board status (every 15 min)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2027-01-02T13:32:16Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2027-01-02T13:32:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:30:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:30:11Z"
+  },
+  {
+   "name": "Connecticut Price Finder page",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2027-01-02T13:28:53Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:27:29Z"
+  },
+  {
+   "name": "Connecticut Price Finder page",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2027-01-02T13:26:11Z"
+  },
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:25:20Z"
+  },
+  {
+   "name": "Plan Calculator data",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:25:01Z"
+  },
+  {
+   "name": "Stuck-build watchdog (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:24:57Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:24:48Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "in_progress",
+   "conclusion": null,
+   "at": "2027-01-02T13:24:01Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2027-01-02T13:23:28Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:23:25Z"
+  },
+  {
+   "name": "Plan Calculator data",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:23:11Z"
+  },
+  {
+   "name": "Small insurer files (free GitHub machines)",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2027-01-02T13:23:11Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:22:11Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:22:11Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:20:11Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2027-01-02T13:20:11Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:19:46Z"
+  },
+  {
+   "name": "Requested codes (common codes first)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:18:31Z"
+  },
+  {
+   "name": "Website files to R2 (after the move to Backblaze)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:18:06Z"
+  },
+  {
+   "name": "Visitors (every 15 min, control center)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:17:11Z"
+  },
+  {
+   "name": "Daily build status",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:16:59Z"
+  },
+  {
+   "name": "North Carolina Price Finder page",
+   "status": "pending",
+   "conclusion": null,
+   "at": "2027-01-02T13:14:21Z"
+  },
+  {
+   "name": "Board status (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:13:28Z"
+  },
+  {
+   "name": "Insurer fill",
+   "status": "completed",
+   "conclusion": "cancelled",
+   "at": "2027-01-02T13:13:25Z"
+  },
+  {
+   "name": "Storage alarm (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:11:24Z"
+  },
+  {
+   "name": "Stuck-build watchdog (every 15 min)",
+   "status": "completed",
+   "conclusion": "success",
+   "at": "2027-01-02T13:11:18Z"
+  }
+ ]
+}
